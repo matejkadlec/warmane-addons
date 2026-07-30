@@ -184,7 +184,6 @@ First-party AddOns expose in-game settings under `Interface -> AddOns -> Warmane
 - Integrates with Bagnon when present; works with default bags otherwise
 - Standalone — no configuration, no slash commands, no Interface Options panel
 - English (enUS) client only — a few item categories are matched by their English names
-- Licensed GPLv3 (`addons/ObsoleteMats/LICENSE.txt`)
 
 ## 🧩 Backported AddOns
 

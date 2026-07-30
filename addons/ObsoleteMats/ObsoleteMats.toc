@@ -3,7 +3,7 @@
 ## Notes: Marks crafting reagents your professions have finished with.
 ## Version: 4.1
 
-## X-License: GNU General Public License Version 3
+## X-License: MIT
 ## X-Category: Inventory
 
 ## OptionalDeps: Bagnon
