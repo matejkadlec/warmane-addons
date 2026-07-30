@@ -21,8 +21,10 @@ First-party AddOns expose in-game settings under `Interface -> AddOns -> Warmane
   - [WarmaneHealerMana](#warmanehealermana)
   - [WarmaneHealerProtection](#warmanehealerprotection)
   - [WarmaneNotAway](#warmanenotaway)
+  - [ObsoleteMats](#obsoletemats)
 - [Backported AddOns](#-backported-addons)
   - [MBB](#mbb-minimapbuttonbag)
+  - [Scrap](#scrap-junk-seller)
 - [Screenshots](#-screenshots)
   - [WarmaneInstanceTracker](#warmaneinstancetracker-1)
   - [WarmaneWGReminder](#warmanewgreminder-1)
@@ -172,6 +174,18 @@ First-party AddOns expose in-game settings under `Interface -> AddOns -> Warmane
 - Type `/wna help` for a list of available commands
 - No key listener, no polling loop, and no manual `/afk` simulation
 
+### ObsoleteMats
+
+🧵 Works out which crafting reagents your professions are finished with, so they stop taking up bag space. Contributed by [SlanyCukr](https://github.com/SlanyCukr).
+
+- Reads your trade skill windows and outlines finished-with reagents in bags and bank, with an explanation on the tooltip
+- A reagent is kept while anything orange or yellow still wants it — directly, or further down a crafting chain (bolts feed bags, ore feeds bars), across professions
+- Ships a generated table of all 3,637 recipes with their green/grey skill points, so recipes you haven't learned yet count too; what the trade skill window shows always counts for at least as much
+- Integrates with Bagnon when present; works with default bags otherwise
+- Standalone — no configuration, no slash commands, no Interface Options panel
+- English (enUS) client only — a few item categories are matched by their English names
+- Licensed GPLv3 (`addons/ObsoleteMats/LICENSE.txt`)
+
 ## 🧩 Backported AddOns
 
 ### MBB (MinimapButtonBag)
@@ -183,6 +197,16 @@ First-party AddOns expose in-game settings under `Interface -> AddOns -> Warmane
 - Persists the MBB button position per character across `/reload` and addon syncs
 - Keeps the original AddOn identity while applying compatibility and bug fixes for this repository
 - Includes English UI text only
+
+### Scrap (Junk Seller)
+
+🗑️ Backport of [Jaliborc's Scrap](https://github.com/Jaliborc/Scrap) junk seller, patched to also vendor obsolete crafting reagents. Contributed by [SlanyCukr](https://github.com/SlanyCukr).
+
+- Three folders — `backports/Scrap`, `backports/Scrap_Merchant`, `backports/Scrap_Options` — install all three
+- Automatically sells grey items (and anything you mark as junk) when you visit a merchant
+- Patched to also hand over reagents that [ObsoleteMats](#obsoletemats) has flagged as finished-with; without ObsoleteMats installed it behaves exactly like the original Scrap
+- Keeps the original AddOn identity and its GPLv3 license (`backports/Scrap/LICENSE.txt`)
+- Written against an enUS client, which is what Warmane runs
 
 ## 📸 Screenshots
 
