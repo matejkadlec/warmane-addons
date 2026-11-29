@@ -1,0 +1,25 @@
+## Interface: 16001
+## Title: Obsolete Mats
+## Notes: Marks crafting reagents your professions have finished with.
+## Version: 4.1-forever.2
+## Category: Inventory
+
+## X-License: MIT
+## X-Category: Inventory
+
+## OptionalDeps: Auctionator, BagBrother, Bagnon, Scrap
+## SavedVariables: ObsoleteMats_Disabled, ObsoleteMats_NoScrap, ObsoleteMats_Market
+## SavedVariablesPerCharacter: ObsoleteMats_Crafts, ObsoleteMats_Keep, ObsoleteMats_Held
+
+# WoW Forever (Camelot). The client prefers this file over ObsoleteMats.toc;
+# the 3.3.5a client only ever reads ObsoleteMats.toc.
+Recipes.lua
+Forever\Core.lua
+Forever\Consumables.lua
+Forever\Lockboxes.lua
+Forever\Market.lua
+Forever\Auction.lua
+Forever\Advisor.lua
+Forever\Bags.lua
+Forever\Bagnon.lua
+Forever\Scrap.lua

@@ -185,6 +185,27 @@ First-party AddOns expose in-game settings under `Interface -> AddOns -> Warmane
 - Standalone — no configuration, no slash commands, no Interface Options panel
 - English (enUS) client only — a few item categories are matched by their English names
 
+#### WoW Forever build
+
+The same addon folder also loads on **WoW Forever** (interface 16001) through `ObsoleteMats_Camelot.toc`. That build runs the ported files in `addons/ObsoleteMats/Forever/`, and the 3.3.5a client ignores them.
+
+- Reads recipes through the modern profession API, so the scan no longer touches your window's filters or collapsed groups
+- Marks the default bags (separate and combined), the tabbed bank and the item tooltip; with Bagnon it hooks BagBrother's item slots
+- Works with upstream [Scrap](https://github.com/Jaliborc/Scrap), which already supports Forever. Finished-with reagents a vendor buys are added to Scrap's junk unless you unmarked them in Scrap. `/obsolete scrap` turns this off. The Scrap backport in this repo is not needed on Forever.
+- Item categories are matched by class ID, so the Forever build is not limited to enUS
+- The recipe table is the Wrath-era one. On Forever's vanilla-era world it can only keep a reagent longer, never retire one early.
+- Developer checks: `tools/forever-api/lint.sh addons/ObsoleteMats/Forever` and `lua-language-server tools/forever-api/tests/obsoletemats_forever.lua` (see `tools/forever-api/README.md`)
+
+**Money advice (Forever only).** Prices come from [Auctionator](https://www.curseforge.com/wow/addons/auctionator) when it is installed. Sell chances come from order books that ObsoleteMats records whenever an item is searched at the auction house.
+
+- `/obsolete scan` at the auction house searches what you carry and every reagent and product of your known recipes. Do it on two visits, hours apart, and demand (units sold per hour) can be measured.
+- Tooltip: the AH price against the vendor price, and the chance a stack the size of yours sells within 24 h at the lowest price undercut by one copper and at +10%, +25% and +50%. For finished-with items it also says whether to auction or vendor.
+- Listing worth is counted honestly: the AH's 5% cut comes off the sale, and the deposit is lost when a listing does not sell. Deposits are quoted by the AH while it is open and estimated from the last quote otherwise.
+- `/obsolete profit` lists crafts that sell for more than their reagents cost. `/obsolete level` lists the cheapest gold per skill point, per profession. `/obsolete process` lists reagents you hold that are worth more crafted.
+- `/obsolete market <item>` shows the order book, measured demand, the price ladder for 12/24/48 h, the post-or-vendor verdict and your own sell-through by price premium. That last part is read from your sold and expired mail.
+- The Scrap link no longer sells a finished reagent that is clearly worth more on the AH.
+- Limits: estimates lean optimistic, because buyers come in lumps and other sellers undercut after you post. Another seller cancelling looks like a sale. Profession window readings from before this version carry no reagent quantities, so open each profession once more.
+
 ## 🧩 Backported AddOns
 
 ### MBB (MinimapButtonBag)
