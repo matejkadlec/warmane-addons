@@ -3,3 +3,6 @@
 
 .env.sync-addons
 untracked/
+
+# WoW Forever lint: generated from ~/.cache/wow-forever-api by tools/forever-api/update.sh
+tools/forever-api/forever_std.lua
