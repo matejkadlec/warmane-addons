@@ -1,0 +1,18 @@
+## Interface: 30300
+## Title: Obsolete Mats
+## Notes: Marks crafting reagents your professions have finished with.
+## Version: 4.1
+
+## X-License: MIT
+## X-Category: Inventory
+
+## OptionalDeps: Bagnon
+## SavedVariables: ObsoleteMats_Disabled
+## SavedVariablesPerCharacter: ObsoleteMats_Crafts, ObsoleteMats_Keep, ObsoleteMats_Held
+
+Recipes.lua
+Core.lua
+Consumables.lua
+Lockboxes.lua
+Bags.lua
+Bagnon.lua

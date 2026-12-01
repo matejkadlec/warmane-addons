@@ -7,6 +7,19 @@
 - This is a **strict 3.3.5a environment** (NOT retail, NOT classic 3.4.x)
 - First-party AddOns live in `addons/`; third-party backported AddOns live in `backports/`
 
+### Exception: WoW Forever build of ObsoleteMats
+
+- `addons/ObsoleteMats/ObsoleteMats_Camelot.toc` and everything under `addons/ObsoleteMats/Forever/` target **WoW Forever** (interface 16001, codename Camelot). Forever runs the **modern retail API** (`C_TradeSkillUI`, `C_Container`, `C_Item`) despite its 1.x version number.
+- The 3.3.5a rules in this file do NOT apply there. Inverted: there the 3.3.5a API does not exist.
+- Source of truth for those files: the Forever API cache from `tools/forever-api/update.sh` (Blizzard UI source and in-game dumps for the exact client build), not `3.3.5-interface-files/`. `docs/forever-port.md` records the API mapping and what is still unverified in game.
+- After changing them, run both of these, and both must pass:
+  - `tools/forever-api/lint.sh addons/ObsoleteMats/Forever`
+  - `lua-language-server tools/forever-api/tests/obsoletemats_forever.lua` (the LuaLS binary runs plain Lua scripts)
+- `Recipes.lua` is shared by both builds. The 3.3.5a `ObsoleteMats.toc` and its files stay untouched by Forever work.
+- The money advice lives in `Forever/Market.lua` (prices, deposit, order books, demand, sell chance, verdicts), `Forever/Auction.lua` (book capture, `/obsolete scan`, post and mail tracking) and `Forever/Advisor.lua` (`/obsolete profit|level|process|market`, tooltip lines).
+  - Its data is the account-wide SavedVariable `ObsoleteMats_Market`, keyed by realm and faction.
+  - Recipe records gain `id`, `made`, `parts`, `ups` and `grey`. Never rename the pinned `rank`, `makes` and `eats` fields.
+
 ---
 
 ## Core Rules (VERY IMPORTANT)
