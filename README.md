@@ -2,7 +2,7 @@
 
 ![Language](https://img.shields.io/badge/language-Lua-2C2D72.svg)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+[![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red.svg)](#-license)
 ![Status](https://img.shields.io/badge/status-active-brightgreen.svg)
 
 Collection of custom World of Warcraft AddOns for the Wrath of the Lich King 3.3.5a client.
@@ -64,11 +64,10 @@ _Not Away: no more `<Away>` above your name while you play_
 - If you have an AddOn idea, you can email me on `info@matejkadlec.cz`
   - If I'll find it interesting, there's a good chance I will create it for you for a voluntary donation
   - If I don't find it interesting, I can still do it for a fixed price (I can provide an invoice)
-- Feel free to use any of my AddOns in your project, a link back to this repository is appreciated
 
 ## 🤝 Contributing
 
-Pull requests are welcome.
+Pull requests are welcome. By opening one you agree that the maintainer may use, change and relicense your contribution as part of this repository and its AddOns.
 
 - Read [AGENTS.md](AGENTS.md) first: it holds the rules for the code, versions and changelogs, for people and AI agents alike
 - `tests/run.sh` must pass (`sudo apt install lua5.1 python3 luarocks`, then `luarocks install luacheck`)
@@ -76,7 +75,7 @@ Pull requests are welcome.
 - A new AddOn is named `WOTLK{Name}`, stands alone and has a `README.md`, a `CHANGELOG.md` and these lines in its `.toc`:
 
   ```ini
-  ## X-License: MIT
+  ## X-License: All Rights Reserved
   ## X-Repository: https://github.com/matejkadlec/wotlk-addons
   ```
 
@@ -98,6 +97,12 @@ Optional variables:
 
 The real `.env.sync-addons` file is ignored by Git, while `.env.sync-addons.example` stays in the repository as the shared template.
 
+## 📜 License
+
+All Rights Reserved, Copyright (c) 2025-2026 Matěj Kadlec, see [`LICENSE`](LICENSE). You are free to download the AddOns and play with them; ask me before you copy, change or republish them.
+
+MBB belongs to its author Tunhadil, the interface code in `3.3.5-interface-files/` to Blizzard Entertainment.
+
 ---
 
-Made with ❤️ for the 3.3.5a community
+Made with ❤️ for the WOTLK community

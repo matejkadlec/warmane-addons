@@ -44,6 +44,7 @@ The tests know the game only as far as `wow.lua` does. Say what still has to be 
 
 - **Files:** small AddOns have one main file; logic without game API and larger parts get files of their own (`MessageLinks.lua`, `Aggro.lua`, the folders of WOTLKInstanceTracker)
 - **Shared code:** edit `shared/*.lua`, then run `scripts/copy-shared.sh`; never edit a copy in an AddOn. An AddOn uses a shared file when its `.toc` lists it
+- **License:** All Rights Reserved ([`LICENSE`](LICENSE)); every first-party `.toc` says so in `## X-License:`. Take no code from elsewhere without a license that allows it
 - **Saved variables:** never rename one, or an AddOn's folder, after its first release: the game finds the player's data by both names
 
 ### Chat messages
