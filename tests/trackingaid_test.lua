@@ -4,7 +4,7 @@ local function LoadHunter(wow)
     wow.units.player.class = "HUNTER"
     wow.tracking = { "Find Fish", "Track Beasts", "Track Undead" }
     wow.activeTracking = 1
-    wow.Load("WarmaneTrackingAid")
+    wow.Load("WOTLKTrackingAid")
 end
 
 local function Target(wow, creatureType, reaction)
@@ -59,9 +59,21 @@ tests["changing the tracking by hand starts the wait but prints nothing"] = func
     expect(wow.activeTracking, 2, "tracking")
 end
 
+tests["the game can report the end of the old tracking first"] = function(wow, expect)
+    LoadHunter(wow)
+    SetTracking = function(id)
+        wow.activeTracking = nil
+        wow.Fire("MINIMAP_UPDATE_TRACKING")
+        wow.activeTracking = id
+        wow.Fire("MINIMAP_UPDATE_TRACKING")
+    end
+    Target(wow, "Undead")
+    expect(wow.CountPrinted("Switched to: Track Undead"), 1, "message")
+end
+
 tests["other classes and /wta off do nothing"] = function(wow, expect)
     wow.tracking = { "Track Undead" }
-    wow.Load("WarmaneTrackingAid")
+    wow.Load("WOTLKTrackingAid")
     expect(#wow.printed, 0, "no message on other classes")
     Target(wow, "Undead")
     expect(wow.activeTracking, nil, "tracking of a priest")

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '<AddOnFolder>-v<version>, for example WarmaneChatCopy-v1.2 (dry run, nothing is released)'
+        description: '<AddOnFolder>-v<version>, for example WOTLKChatCopy-v1.2 (dry run, nothing is released)'
         required: true
         type: string
 
@@ -45,6 +45,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Before anything becomes public. A dry run checks it too
+      - name: Check the CurseForge project, token and game version
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+        run: python3 scripts/release_addon.py check
+
       - name: GitHub release
         if: github.event_name == 'push'
         env:
@@ -53,6 +59,8 @@ jobs:
           zip="dist/$(python3 -c 'import json; print(json.load(open("dist/release.json"))["zip"])')"
           title="$(python3 -c 'import json; print(json.load(open("dist/release.json"))["display_name"])')"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Deleting a tag turns its release into a draft: publish it again
+            gh release edit "$TAG" --draft=false --notes-file dist/changelog.md --repo "$GITHUB_REPOSITORY"
             gh release upload "$TAG" "$zip" --clobber --repo "$GITHUB_REPOSITORY"
           else
             prerelease=()

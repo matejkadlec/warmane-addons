@@ -21,7 +21,7 @@ local function LoadHealer(wow, instance)
     wow.partySize = 4
     wow.instance = instance or { inside = true, kind = "party", name = "The Nexus" }
     wow.units.player.inCombat = 1
-    local addon = wow.Load("WarmaneHealerProtection")
+    local addon = wow.Load("WOTLKHealerProtection")
     wow.Wait(61)
     return addon
 end
@@ -54,6 +54,14 @@ tests["one boss is enough"] = function(wow, expect)
     expect(#wow.sentChat, 1, "warnings")
 end
 
+tests["a boss that targets the healer for a spell does not count"] = function(wow, expect)
+    LoadHealer(wow)
+    wow.units.boss1 = Enemy(26723, 1, { threat = 0 })
+    wow.units.boss1target = wow.units.player
+    wow.Wait(1)
+    expect(#wow.sentChat, 0, "warnings")
+end
+
 tests["enemies that hit the healer count for four seconds, spells of a boss do not"] = function(wow, expect)
     local addon = LoadHealer(wow)
     wow.Fire("COMBAT_LOG_EVENT_UNFILTERED", 0, "SPELL_DAMAGE", GUID(26723), "Boss", HOSTILE_NPC, PLAYER, "Tester", 0)
@@ -66,14 +74,14 @@ tests["enemies that hit the healer count for four seconds, spells of a boss do n
 end
 
 tests["a delay of 15 seconds stays"] = function(wow, expect)
-    HealerProtectionSettings = { enabled = true, alertDelay = 15 }
+    WOTLKHealerProtectionSettings = { enabled = true, alertDelay = 15 }
     LoadHealer(wow)
-    expect(WarmaneHealerProtectionSettings.alertDelay, 15, "loaded delay")
+    expect(WOTLKHealerProtectionSettings.alertDelay, 15, "loaded delay")
     WHPInterfaceOptionsPanel:Show()
     WHPInterfaceOptionsDelaySlider:SetValue(30)
     WHPInterfaceOptionsDelaySlider:SetValue(15)
     wow.Wait(1)
-    expect(WarmaneHealerProtectionSettings.alertDelay, 15, "chosen delay")
+    expect(WOTLKHealerProtectionSettings.alertDelay, 15, "chosen delay")
 end
 
 tests["inside and outside have their own settings"] = function(wow, expect)
@@ -83,8 +91,8 @@ tests["inside and outside have their own settings"] = function(wow, expect)
     expect(#wow.sentChat, 1, "one enemy is enough outside")
     WHPInterfaceOptionsPanel:Show()
     wow.Choose("WHPInterfaceOptionsOutsideMinNonBossDropDown", "2")
-    expect(WarmaneHealerProtectionSettings.outsideMinNonBossAggroMobs, 2, "outside count")
-    expect(WarmaneHealerProtectionSettings.minNonBossAggroMobs, 3, "inside count")
+    expect(WOTLKHealerProtectionSettings.outsideMinNonBossAggroMobs, 2, "outside count")
+    expect(WOTLKHealerProtectionSettings.minNonBossAggroMobs, 3, "inside count")
 end
 
 tests["nothing is counted out of combat or outside of a group"] = function(wow, expect)
@@ -101,7 +109,7 @@ tests["nothing is counted out of combat or outside of a group"] = function(wow, 
 end
 
 tests["the NPC ID of a GUID"] = function(wow, expect)
-    local getNPCId = wow.Load("WarmaneHealerProtection").aggro.GetNPCId
+    local getNPCId = wow.Load("WOTLKHealerProtection").aggro.GetNPCId
     expect(getNPCId("0xF13000683300012A"), 26675, "with 0x")
     expect(getNPCId("F13000683300012A"), 26675, "without 0x")
 end

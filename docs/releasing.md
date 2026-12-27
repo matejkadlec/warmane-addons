@@ -8,7 +8,7 @@ A pushed tag `<AddOnFolder>-v<version>` releases that AddOn: the [Release workfl
 2. Save it as a secret of this repository and paste it when asked:
 
    ```bash
-   gh secret set CURSEFORGE_API_TOKEN --repo matejkadlec/warmane-addons
+   gh secret set CURSEFORGE_API_TOKEN --repo matejkadlec/wotlk-addons
    ```
 
 The token can upload to every project of the account. It belongs only into that secret, never into a file or a chat.
@@ -23,19 +23,19 @@ The token can upload to every project of the account. It belongs only into that 
 
 1. `## Version:` in the `.toc` and a section `## <version>` in the AddOn's `CHANGELOG.md`, written for players. The change that needs the release has both already
 2. Merge into `master`
-3. Optional dry run: Actions -> Release -> Run workflow with the tag. The zip is an artifact of the run
+3. Optional dry run: Actions -> Release -> Run workflow with the tag. It runs every check, the project ID and the token included, and keeps the zip as an artifact of the run
 4. Tag and push:
 
    ```bash
    git switch master && git pull --ff-only
-   git tag WarmaneChatCopy-v1.2
-   git push origin WarmaneChatCopy-v1.2
+   git tag WOTLKChatCopy-v1.2
+   git push origin WOTLKChatCopy-v1.2
    ```
 
 A tag ending in `-beta` or `-alpha` uploads the file with that type.
 
 ## When it fails
 
-The run says what is wrong before anything is uploaded: a wrong tag, a missing changelog section, a missing project ID or token. Fix it, delete the tag (`git push --delete origin <tag>`) and tag again.
+Before the GitHub release and the upload, the run checks the tag, the changelog section, the project ID, the token and the game version, and says what is wrong. Fix it, delete the tag (`git push --delete origin <tag>`) and tag again.
 
 If the upload itself got no clear answer, look at the project's Files tab first: the file may be there although the run is red.

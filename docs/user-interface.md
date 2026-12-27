@@ -1,4 +1,4 @@
-# Warmane Addons (3.3.5a) - UI Notes
+# 3.3.5a - UI Notes
 
 ## Esc-close behavior for custom frames
 - WoW uses `UISpecialFrames` for `Esc` closing.

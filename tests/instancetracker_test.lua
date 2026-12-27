@@ -11,7 +11,7 @@ end
 local function LoadPlayer(wow)
     wow.units.player.level, wow.units.player.xp, wow.units.player.xpMax = 72, 1000, 10000
     wow.partySize = 4
-    return wow.Load("WarmaneInstanceTracker")
+    return wow.Load("WOTLKInstanceTracker")
 end
 
 local function Enter(wow, name)
@@ -46,12 +46,12 @@ tests["a run is saved with its time, XP and levels"] = function(wow, expect)
     Kill(wow, KERISTRASZA)
     wow.Wait(2)
 
-    local run = WarmaneInstanceTrackerRuns.instances[1]
+    local run = WOTLKInstanceTrackerRuns.instances[1]
     expect(run.name, "The Nexus", "instance")
     expect(run.xpGained, 2500, "XP")
     expect(run.levelsGained, 0.25, "levels")
     expect(math.abs(run.duration - 603) < 3, true, "duration")
-    expect(WarmaneInstanceTrackerRuns.instanceStats["Tester||The Nexus"].totalRuns, 1, "total runs")
+    expect(WOTLKInstanceTrackerRuns.instanceStats["Tester||The Nexus"].totalRuns, 1, "total runs")
     expect(wow.sentChat[1].message:match("^%[WIT%] The Nexus completed in 10 min") ~= nil, true, "party summary")
 end
 
@@ -77,10 +77,10 @@ tests["bosses that need two deaths"] = function(wow, expect)
     wow.Wait(60)
     Kill(wow, 3976)
     wow.Wait(5)
-    expect(#WarmaneInstanceTrackerRuns.instances, 0, "runs after the first death")
+    expect(#WOTLKInstanceTrackerRuns.instances, 0, "runs after the first death")
     Kill(wow, 3976)
     wow.Wait(2)
-    expect(WarmaneInstanceTrackerRuns.instances[1].name, "Scarlet Monastery - Cathedral", "run after the second death")
+    expect(WOTLKInstanceTrackerRuns.instances[1].name, "Scarlet Monastery - Cathedral", "run after the second death")
 end
 
 tests["leaving the group early discards the run"] = function(wow, expect)
@@ -88,7 +88,7 @@ tests["leaving the group early discards the run"] = function(wow, expect)
     Enter(wow, "The Nexus")
     wow.Fire("CHAT_MSG_SYSTEM", "You leave the group.")
     expect(wow.CountPrinted("You left the instance group early"), 1, "message")
-    expect(WarmaneInstanceTrackerRuns.activeRun, nil, "active run")
+    expect(WOTLKInstanceTrackerRuns.activeRun, nil, "active run")
 end
 
 tests["a dungeon in progress is not counted"] = function(wow, expect)
@@ -130,27 +130,25 @@ tests["a reload resumes the run"] = function(wow, expect)
     for _, frame in ipairs(frames) do
         frame.events, frame.scripts = {}, {}
     end
-    local addon = wow.Load("WarmaneInstanceTracker")
+    local addon = wow.Load("WOTLKInstanceTracker")
     expect(wow.CountPrinted("Resumed tracking of The Nexus after reload"), 1, "message")
     expect(addon.runTracker.GetRunControlState().elapsedSeconds >= 60, true, "elapsed time")
 end
 
-tests["the data of version 4.0 is taken over under its new names"] = function(wow, expect)
-    InstancesData = {
+tests["statistics are rebuilt from the saved runs"] = function(wow, expect)
+    WOTLKInstanceTrackerRuns = {
         instances = { { name = "Gundrak", character = "Tester", duration = 1200, xpGained = 5000, xpEligible = true, level = 77 } }
     }
-    SettingsData = { enablePartyMessage = false, statsLevelRange = 10, statsTableScale = 120 }
-    DebugData = { deathLog = {} }
+    WOTLKInstanceTrackerSettings = { enablePartyMessage = false, statsLevelRange = 10, statsTableScale = 120 }
     LoadPlayer(wow)
-    expect(#WarmaneInstanceTrackerRuns.instances, 1, "runs")
-    expect(WarmaneInstanceTrackerRuns.instanceStats["Tester||Gundrak"].averageTime, 1200, "statistics")
-    expect(WarmaneInstanceTrackerSettings.enablePartyMessage, false, "party message")
-    expect(WarmaneInstanceTrackerSettings.statsTableScale, 120, "table size")
-    expect(InstancesData == nil and SettingsData == nil and DebugData == nil, true, "old names are gone")
+    expect(#WOTLKInstanceTrackerRuns.instances, 1, "runs")
+    expect(WOTLKInstanceTrackerRuns.instanceStats["Tester||Gundrak"].averageTime, 1200, "statistics")
+    expect(WOTLKInstanceTrackerSettings.enablePartyMessage, false, "party message")
+    expect(WOTLKInstanceTrackerSettings.statsTableScale, 120, "table size")
 end
 
 tests["the table, its export and Esc"] = function(wow, expect)
-    InstancesData = {
+    WOTLKInstanceTrackerRuns = {
         instances = { { name = "Sunken Temple", character = "Tester", duration = 1200, xpGained = 0, level = 80, levelsGained = 0 } }
     }
     LoadPlayer(wow)
@@ -179,7 +177,7 @@ tests["the run controls of the settings"] = function(wow, expect)
     WITInterfaceOptionsPauseContinueButton:Click()
     WITInterfaceOptionsStartEndButton:Click()
     expect(wow.CountPrinted("The Nexus completed in"), 1, "ended by hand")
-    expect(#WarmaneInstanceTrackerRuns.instances, 0, "a run ended by hand is not saved")
+    expect(#WOTLKInstanceTrackerRuns.instances, 0, "a run ended by hand is not saved")
 end
 
 tests["the settings are saved"] = function(wow, expect)
@@ -188,13 +186,13 @@ tests["the settings are saved"] = function(wow, expect)
     WITInterfaceOptionsEnablePartyMessage:Click()
     wow.Choose("WITInterfaceOptionsLevelRangeDropDown", "15 levels")
     WITInterfaceOptionsTableScaleSlider:SetValue(74)
-    expect(WarmaneInstanceTrackerSettings.enablePartyMessage, false, "party message")
-    expect(WarmaneInstanceTrackerSettings.statsLevelRange, 15, "level range")
-    expect(WarmaneInstanceTrackerSettings.statsTableScale, 70, "table size")
+    expect(WOTLKInstanceTrackerSettings.enablePartyMessage, false, "party message")
+    expect(WOTLKInstanceTrackerSettings.statsLevelRange, 15, "level range")
+    expect(WOTLKInstanceTrackerSettings.statsTableScale, 70, "table size")
 end
 
 tests["dungeon names"] = function(wow, expect)
-    local names = wow.Load("WarmaneInstanceTracker").instanceNames
+    local names = wow.Load("WOTLKInstanceTracker").instanceNames
     expect(names.GetCanonical("The Temple of Atal'Hakkar"), "Sunken Temple", "alias")
     expect(names.AreEquivalent("Zul'Farrak (1)", "zul farrak"), true, "spelling")
     expect(names.AreEquivalent("Scarlet Monastery", "Scarlet Monastery - Library"), true, "wing and zone")

@@ -1,4 +1,4 @@
--- Shared helpers of the Warmane AddOns: chat messages, slash commands and Interface Options controls.
+-- Shared helpers of the WOTLK AddOns: chat messages, slash commands and Interface Options controls.
 -- The original is shared/Shared.lua in the repository. scripts/copy-shared.sh copies it into the AddOn folders,
 -- so every AddOn stays standalone. Never edit a copy.
 local _, addon = ...
@@ -18,8 +18,8 @@ local ORANGE = "|cFFFF8000"
 local YELLOW = "|cFFFFFF00"
 local RED = "|cFFFF0000"
 
-local PARENT_CATEGORY_NAME = "Warmane AddOns"
-local PARENT_PANEL_NAME = "WarmaneAddOnsInterfaceOptionsPanel"
+local PARENT_CATEGORY_NAME = "WOTLK AddOns"
+local PARENT_PANEL_NAME = "WOTLKAddOnsInterfaceOptionsPanel"
 
 local shared = {}
 addon.shared = shared
@@ -156,7 +156,7 @@ end
 -- Interface Options
 --------------------------------------------------------------------------------
 
--- The "Warmane AddOns" category: the first AddOn creates it, clicking it opens one of the child panels
+-- The "WOTLK AddOns" category: the first AddOn creates it, clicking it opens one of the child panels
 local function EnsureParentCategory(openPanel, isDefault)
     local parentPanel = _G[PARENT_PANEL_NAME]
     if not parentPanel then
@@ -169,25 +169,25 @@ local function EnsureParentCategory(openPanel, isDefault)
         title:SetText(PARENT_CATEGORY_NAME)
 
         parentPanel:SetScript("OnShow", function(self)
-            if self.warmaneRedirecting or not self.warmaneOpenDefaultChild then
+            if self.wotlkRedirecting or not self.wotlkOpenDefaultChild then
                 return
             end
-            self.warmaneRedirecting = true
-            self.warmaneOpenDefaultChild()
-            self.warmaneRedirecting = false
+            self.wotlkRedirecting = true
+            self.wotlkOpenDefaultChild()
+            self.wotlkRedirecting = false
         end)
 
         InterfaceOptions_AddCategory(parentPanel)
     end
 
-    if isDefault or not parentPanel.warmaneOpenDefaultChild then
-        parentPanel.warmaneOpenDefaultChild = openPanel
+    if isDefault or not parentPanel.wotlkOpenDefaultChild then
+        parentPanel.wotlkOpenDefaultChild = openPanel
     end
 end
 
 -- Create an AddOn's settings panel. panel.Refresh() updates every control added with the functions below,
 -- panel.Open() shows the panel.
--- options: frameName, label (in the category list), title, isDefault (opens on a click on "Warmane AddOns")
+-- options: frameName, label (in the category list), title, isDefault (opens on a click on "WOTLK AddOns")
 function shared.CreateOptionsPanel(options)
     local panel = CreateFrame("Frame", options.frameName)
     panel.name = options.label

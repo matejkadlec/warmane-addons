@@ -43,12 +43,12 @@ class BuildTest(unittest.TestCase):
                 self.assertNotIn("|", info["display_name"])
 
     def test_beta(self):
-        info = release_addon.build(ROOT, "WarmaneChatCopy-v%s-beta" % version_of("WarmaneChatCopy"))
+        info = release_addon.build(ROOT, "WOTLKChatCopy-v%s-beta" % version_of("WOTLKChatCopy"))
         self.assertEqual(info["release_type"], "beta")
         self.assertTrue(info["zip"].endswith("-beta.zip"))
 
     def test_wrong_tags(self):
-        for tag in ("WarmaneChatCopy", "WarmaneChatCopy-v0.1", "WarmaneNothing-v1.0", "warmanechatcopy-v1.2"):
+        for tag in ("WOTLKChatCopy", "WOTLKChatCopy-v0.1", "WOTLKNothing-v1.0", "wotlkchatcopy-v1.2"):
             with self.subTest(tag), self.assertRaises(release_addon.ReleaseError):
                 release_addon.build(ROOT, tag)
 
@@ -63,6 +63,15 @@ class BuildTest(unittest.TestCase):
 
 
 class UploadTest(unittest.TestCase):
+    def test_nothing_goes_out_without_project_or_token(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "dist"))
+            for project_id, token in (("", "token"), ("123", "")):
+                with open(os.path.join(root, "dist", "release.json"), "w", encoding="utf-8") as handle:
+                    json.dump({"project_id": project_id}, handle)
+                with self.subTest(project_id), self.assertRaises(release_addon.ReleaseError):
+                    release_addon.check(root, token)
+
     def test_game_version(self):
         versions = [
             {"id": 1, "name": "3.3.5", "gameVersionTypeID": 1}, {"id": 2, "name": "3.3.5", "gameVersionTypeID": 517},

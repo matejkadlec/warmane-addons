@@ -1,0 +1,11 @@
+## Interface: 30300
+## Title: |cFFFF8000WOTLK|r WG Reminder
+## Notes: Reminds you about upcoming Wintergrasp battles.
+## Author: Matej Kadlec (Jim Morioriarty)
+## Version: 1.4
+## SavedVariables: WOTLKWGReminderSettings
+## X-License: MIT
+## X-Repository: https://github.com/matejkadlec/wotlk-addons
+
+Shared.lua
+WOTLKWGReminder.lua

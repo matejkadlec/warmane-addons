@@ -13,7 +13,7 @@ end
 
 tests["reminders at 30, 15 and 5 minutes, start and end"] = function(wow, expect)
     wow.wintergrasp = 31 * 60
-    wow.Load("WarmaneWGReminder")
+    wow.Load("WOTLKWGReminder")
     expect(wow.CountPrinted("starts in"), 0, "nothing at login")
     Wait(wow, 2 * 60)
     expect(wow.CountPrinted("starts in 30 minutes"), 1, "30 minutes")
@@ -30,7 +30,7 @@ end
 
 tests["a login shortly before the battle shows the exact time once"] = function(wow, expect)
     wow.wintergrasp = 4 * 60 + 30
-    wow.Load("WarmaneWGReminder")
+    wow.Load("WOTLKWGReminder")
     expect(wow.CountPrinted("starts in 4 minutes 30 seconds"), 1, "login notice")
     -- Loading screens
     for _ = 1, 3 do
@@ -43,7 +43,7 @@ end
 
 tests["a missing timer far from the battle is not its start"] = function(wow, expect)
     wow.wintergrasp = 3600
-    wow.Load("WarmaneWGReminder")
+    wow.Load("WOTLKWGReminder")
     wow.wintergrasp = nil
     wow.Wait(10)
     expect(wow.CountPrinted("has started!"), 0, "start")
@@ -52,14 +52,14 @@ end
 tests["only level 80, also when it is reached later"] = function(wow, expect)
     wow.units.player.level = 79
     wow.wintergrasp = 10 * 60
-    wow.Load("WarmaneWGReminder")
+    wow.Load("WOTLKWGReminder")
     expect(#wow.printed, 0, "level 79")
     wow.Fire("PLAYER_LEVEL_UP", 80)
     expect(wow.CountPrinted("starts in 10 minutes"), 1, "level 80")
 end
 
 tests["/wwr prints the next battle"] = function(wow, expect)
-    wow.Load("WarmaneWGReminder")
+    wow.Load("WOTLKWGReminder")
     wow.wintergrasp = 3660
     wow.Slash("WWR", "")
     expect(wow.CountPrinted("Next battle for Wintergrasp starts in 1 hour 1 minute"), 1, "time")

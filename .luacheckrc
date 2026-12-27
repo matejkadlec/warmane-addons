@@ -10,11 +10,9 @@ ignore = {
 -- Written by the AddOns: slash commands, the hooked SetItemRef and the saved variables
 globals = {
     "SlashCmdList", "SetItemRef", "UISpecialFrames", "_G",
-    "WarmaneChatCopySettings", "WarmaneNotAwaySettings", "WarmaneTrackingAidSettings", "WarmaneWGReminderSettings",
-    "WarmaneHealerManaSettings", "WarmaneHealerProtectionSettings",
-    "WarmaneInstanceTrackerRuns", "WarmaneInstanceTrackerSettings", "WarmaneInstanceTrackerDebug",
-    -- Names of the saved variables until the versions of December 2026, read once to take the data over
-    "HealerManaSettings", "HealerProtectionSettings", "InstancesData", "SettingsData", "DebugData"
+    "WOTLKChatCopySettings", "WOTLKNotAwaySettings", "WOTLKTrackingAidSettings", "WOTLKWGReminderSettings",
+    "WOTLKHealerManaSettings", "WOTLKHealerProtectionSettings",
+    "WOTLKInstanceTrackerRuns", "WOTLKInstanceTrackerSettings", "WOTLKInstanceTrackerDebug"
 }
 
 read_globals = {

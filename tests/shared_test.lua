@@ -2,7 +2,7 @@
 local tests = {}
 
 tests["bare command and help list the subcommands"] = function(wow, expect)
-    wow.Load("WarmaneNotAway")
+    wow.Load("WOTLKNotAway")
     wow.Slash("WNA", "")
     expect(wow.CountPrinted("/wna on"), 1, "help lines")
     wow.Slash("WNA", "  HELP ")
@@ -10,7 +10,7 @@ tests["bare command and help list the subcommands"] = function(wow, expect)
 end
 
 tests["wrong subcommands and arguments are errors"] = function(wow, expect)
-    wow.Load("WarmaneNotAway")
+    wow.Load("WOTLKNotAway")
     wow.Slash("WNA", "abc")
     expect(wow.CountPrinted("Failed to find subcommand 'abc'"), 1, "unknown subcommand")
     wow.Slash("WNA", "on now")
@@ -18,33 +18,33 @@ tests["wrong subcommands and arguments are errors"] = function(wow, expect)
 end
 
 tests["on and off report the change only once"] = function(wow, expect)
-    wow.Load("WarmaneNotAway")
+    wow.Load("WOTLKNotAway")
     wow.Slash("WNA", "on")
-    expect(wow.CountPrinted("WarmaneNotAway is already enabled."), 1, "already enabled")
+    expect(wow.CountPrinted("WOTLKNotAway is already enabled."), 1, "already enabled")
     wow.Slash("WNA", "off")
-    expect(wow.CountPrinted("WarmaneNotAway disabled."), 1, "disabled")
+    expect(wow.CountPrinted("WOTLKNotAway disabled."), 1, "disabled")
 end
 
 tests["every AddOn shares one parent category and the Instance Tracker is its default"] = function(wow, expect)
     for _, name in ipairs({
-        "WarmaneChatCopy", "WarmaneHealerMana", "WarmaneHealerProtection", "WarmaneInstanceTracker", "WarmaneNotAway",
-        "WarmaneTrackingAid", "WarmaneWGReminder"
+        "WOTLKChatCopy", "WOTLKHealerMana", "WOTLKHealerProtection", "WOTLKInstanceTracker", "WOTLKNotAway",
+        "WOTLKTrackingAid", "WOTLKWGReminder"
     }) do
         wow.Load(name)
     end
     local parents, children = 0, 0
     for _, panel in ipairs(wow.categories) do
-        if panel.parent == "Warmane AddOns" then children = children + 1 else parents = parents + 1 end
+        if panel.parent == "WOTLK AddOns" then children = children + 1 else parents = parents + 1 end
     end
     expect(parents, 1, "parent categories")
     expect(children, 7, "child panels")
 
-    WarmaneAddOnsInterfaceOptionsPanel:Show()
+    WOTLKAddOnsInterfaceOptionsPanel:Show()
     expect(wow.openedPanel.name, "Instance Tracker", "default panel")
 end
 
 tests["a command updates the open settings"] = function(wow, expect)
-    wow.Load("WarmaneNotAway")
+    wow.Load("WOTLKNotAway")
     WNAInterfaceOptionsPanel:Show()
     expect(WNAInterfaceOptionsEnabled:GetChecked(), 1, "checked")
     wow.Slash("WNA", "off")

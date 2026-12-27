@@ -1,4 +1,4 @@
-# Warmane Addons (3.3.5a) - General Notes
+# 3.3.5a - General Notes
 
 ## COMBAT_LOG_EVENT_UNFILTERED arguments (3.3.5a)
 - For tracker kill handling, this pattern is valid in WotLK 3.3.5a:

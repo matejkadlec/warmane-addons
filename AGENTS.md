@@ -1,6 +1,6 @@
-# Warmane AddOns
+# WOTLK AddOns
 
-AddOns for **Wrath of the Lich King 3.3.5a** (Interface 30300), made for the **Warmane** servers. This is the original client of 2010: neither Retail nor Wrath Classic (3.4.x).
+AddOns for **Wrath of the Lich King 3.3.5a** (Interface 30300). This is the original client of 2010: neither Retail nor Wrath Classic (3.4.x).
 
 | Path | What it holds |
 | ---- | ------------- |
@@ -34,17 +34,17 @@ The tests know the game only as far as `wow.lua` does. Say what still has to be 
 
 | AddOn | Shortname | Command | What it does |
 | ----- | --------- | ------- | ------------ |
-| WarmaneInstanceTracker | WIT | `/wit` | Tracks dungeon runs, table with statistics and CSV export |
-| WarmaneWGReminder | WWR | `/wwr` | Reminders of the Wintergrasp battle, level 80 only |
-| WarmaneChatCopy | WCC | `/wcc` | Copies chat messages by a click |
-| WarmaneTrackingAid | WTA | `/wta` | Switches the Hunter's tracking to the type of the target |
-| WarmaneHealerMana | WHM | `/whm` | Warns the group when its healer is low on mana |
-| WarmaneHealerProtection | WHP | `/whp` | Warns the group when its healer has aggro |
-| WarmaneNotAway | WNA | `/wna` | Clears the Away status automatically |
+| WOTLKInstanceTracker | WIT | `/wit` | Tracks dungeon runs, table with statistics and CSV export |
+| WOTLKWGReminder | WWR | `/wwr` | Reminders of the Wintergrasp battle, level 80 only |
+| WOTLKChatCopy | WCC | `/wcc` | Copies chat messages by a click |
+| WOTLKTrackingAid | WTA | `/wta` | Switches the Hunter's tracking to the type of the target |
+| WOTLKHealerMana | WHM | `/whm` | Warns the group when its healer is low on mana |
+| WOTLKHealerProtection | WHP | `/whp` | Warns the group when its healer has aggro |
+| WOTLKNotAway | WNA | `/wna` | Clears the Away status automatically |
 
-- **Files:** small AddOns have one main file; logic without game API and larger parts get files of their own (`MessageLinks.lua`, `Aggro.lua`, the folders of WarmaneInstanceTracker)
+- **Files:** small AddOns have one main file; logic without game API and larger parts get files of their own (`MessageLinks.lua`, `Aggro.lua`, the folders of WOTLKInstanceTracker)
 - **Shared code:** edit `shared/*.lua`, then run `scripts/copy-shared.sh`; never edit a copy in an AddOn. An AddOn uses a shared file when its `.toc` lists it
-- **Saved variables:** renaming one needs a migration that keeps the player's data (see `LoadSettings` in the healer AddOns)
+- **Saved variables:** never rename one, or an AddOn's folder, after its first release: the game finds the player's data by both names
 
 ### Chat messages
 
@@ -56,7 +56,7 @@ The tests know the game only as far as `wow.lua` does. Say what still has to be 
 
 ### Settings
 
-`shared.CreateOptionsPanel` puts one panel per AddOn under `Interface -> AddOns -> Warmane AddOns`, named without "Warmane". A click on the category opens the Instance Tracker.
+`shared.CreateOptionsPanel` puts one panel per AddOn under `Interface -> AddOns -> WOTLK AddOns`, named without "WOTLK". A click on the category opens the Instance Tracker.
 
 ## Backports
 
@@ -66,7 +66,7 @@ The tests know the game only as far as `wow.lua` does. Say what still has to be 
 
 - Fix only what 3.3.5a needs, and bugs. Name, folder, commands, chat style and behavior stay the original's
 - No first-party rule on names, commands, chat or `shared/` applies here, and no first-party AddOn depends on a backport
-- The `.toc` names the original author, `## Author: Original Author (backported by Matej Kadlec)`, and `## X-Repository: https://github.com/matejkadlec/warmane-addons`
+- The `.toc` names the original author, `## Author: Original Author (backported by Matej Kadlec)`, and `## X-Repository: https://github.com/matejkadlec/wotlk-addons`
 - They are never released on CurseForge from here
 
 ## Releases

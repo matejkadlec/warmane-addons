@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Packages one AddOn of addons/ and uploads it to CurseForge. The "Release" workflow runs it on a tag
-<AddOnFolder>-v<version>, for example WarmaneChatCopy-v1.2; a tag ending in -beta or -alpha is that release type.
+<AddOnFolder>-v<version>, for example WOTLKChatCopy-v1.2; a tag ending in -beta or -alpha is that release type.
 The guide is docs/releasing.md.
 
   release_addon.py build <tag>    checks the tag against the .toc and the CHANGELOG.md, writes dist/<AddOn>-<version>.zip,
                                   dist/changelog.md and dist/release.json
+  release_addon.py check          checks that CurseForge can take it: the project ID, the token and the game version.
+                                  The workflow runs it before anything becomes public
   release_addon.py upload         uploads what build made to the project in the .toc's ## X-Curse-Project-ID:
 
 The API token comes from CURSEFORGE_API_TOKEN and is never printed. Standard library only.
@@ -64,7 +66,7 @@ def build(root, tag):
     """Check the tag, write the zip and the change log, return what the upload needs."""
     match = TAG_RE.match(tag)
     if not match:
-        raise ReleaseError("%r is no release tag: use <AddOnFolder>-v<version>, for example WarmaneChatCopy-v1.2" % tag)
+        raise ReleaseError("%r is no release tag: use <AddOnFolder>-v<version>, for example WOTLKChatCopy-v1.2" % tag)
     addon, version = match.group("addon"), match.group("version")
 
     folder = os.path.join(root, "addons", addon)
@@ -112,7 +114,7 @@ def find_game_version(versions):
 
 def call(path, token, data=None, content_type=None):
     """The JSON answer of the CurseForge upload API."""
-    request = urllib.request.Request(API + path, data=data, headers={"X-Api-Token": token, "User-Agent": "warmane-addons"})
+    request = urllib.request.Request(API + path, data=data, headers={"X-Api-Token": token, "User-Agent": "wotlk-addons"})
     if content_type:
         request.add_header("Content-Type", content_type)
     try:
@@ -137,15 +139,21 @@ def multipart(metadata, zip_name, zip_bytes):
         "multipart/form-data; boundary=" + boundary
 
 
-def upload(root, token):
-    """Upload the built zip and return the ID of the new file."""
-    dist = os.path.join(root, "dist")
-    with open(os.path.join(dist, "release.json"), encoding="utf-8") as handle:
+def check(root, token):
+    """Return what build wrote and the ID of the game version, or raise what would stop the upload."""
+    with open(os.path.join(root, "dist", "release.json"), encoding="utf-8") as handle:
         info = json.load(handle)
     if not info["project_id"].isdigit():
         raise ReleaseError("the .toc has no ## X-Curse-Project-ID: (docs/releasing.md, A new project)")
     if not token:
         raise ReleaseError("the secret CURSEFORGE_API_TOKEN is missing (docs/releasing.md, Once)")
+    return info, find_game_version(call("/game/wow/versions", token))
+
+
+def upload(root, token):
+    """Upload the built zip and return the ID of the new file."""
+    info, game_version = check(root, token)
+    dist = os.path.join(root, "dist")
     with open(os.path.join(dist, "changelog.md"), encoding="utf-8") as handle:
         changelog = handle.read()
     with open(os.path.join(dist, info["zip"]), "rb") as handle:
@@ -155,7 +163,7 @@ def upload(root, token):
         "changelog": changelog,
         "changelogType": "markdown",
         "displayName": info["display_name"],
-        "gameVersions": [find_game_version(call("/game/wow/versions", token))],
+        "gameVersions": [game_version],
         "releaseType": info["release_type"],
     }, info["zip"], zip_bytes)
     answer = call("/projects/%s/upload-file" % info["project_id"], token, body, content_type)
@@ -167,6 +175,9 @@ def main(arguments):
         if arguments[:1] == ["build"] and len(arguments) == 2:
             info = build(ROOT, arguments[1])
             print("Built dist/%s (%s, %s)" % (info["zip"], info["display_name"], info["release_type"]))
+        elif arguments == ["check"]:
+            info, game_version = check(ROOT, os.environ.get("CURSEFORGE_API_TOKEN", ""))
+            print("CurseForge project %s, game version %s has the ID %s" % (info["project_id"], GAME_VERSION, game_version))
         elif arguments == ["upload"]:
             print("Uploaded to CurseForge, file ID %s" % upload(ROOT, os.environ.get("CURSEFORGE_API_TOKEN", "")))
         else:

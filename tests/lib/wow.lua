@@ -123,13 +123,17 @@ function wow.Reset()
     _G.SlashCmdList = {}
     _G.UISpecialFrames = { "OtherAddonFrame", "SecondOtherFrame" }
     _G.UIParent = NewFrame("Frame", "UIParent")
-    _G.WarmaneAddOnsInterfaceOptionsPanel = nil
+    _G.WOTLKAddOnsInterfaceOptionsPanel = nil
     _G.CHAT_FRAMES = { "ChatFrame1", "ChatFrame2" }
     for _, name in ipairs(CHAT_FRAMES) do
         NewFrame("ScrollingMessageFrame", name).messages = {}
     end
     _G.SetItemRef = function(link) wow.gameLink = link end
     _G.FCF_OpenTemporaryWindow = function() end
+    _G.SetTracking = function(id)
+        wow.activeTracking = id
+        wow.Fire("MINIMAP_UPDATE_TRACKING")
+    end
 end
 
 local constants = {
@@ -250,10 +254,6 @@ _G.SetCVar = function(name, value) wow.cvars[name] = tostring(value) end
 _G.GetWintergraspWaitTime = function() return wow.wintergrasp end
 _G.GetNumTrackingTypes = function() return #wow.tracking end
 _G.GetTrackingInfo = function(id) return wow.tracking[id], "texture", wow.activeTracking == id and 1 or nil, "spell" end
-_G.SetTracking = function(id)
-    wow.activeTracking = id
-    wow.Fire("MINIMAP_UPDATE_TRACKING")
-end
 _G.GetSpellCooldown = function() return wow.spellCooldown[1], wow.spellCooldown[2], 1 end
 _G.IsCombatLog = function(frame) return frame == ChatFrame2 end
 _G.InterfaceOptions_AddCategory = function(panel) wow.categories[#wow.categories + 1] = panel end
