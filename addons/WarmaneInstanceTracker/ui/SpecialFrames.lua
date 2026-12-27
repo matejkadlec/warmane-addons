@@ -1,60 +1,24 @@
-local addonName, addon = ...
+local _, addon = ...
 
-local type = type
-local pairs = pairs
-local table_insert = table.insert
+local tinsert = table.insert
+local tremove = table.remove
 
-local frameNames = (addon.vars and addon.vars.FRAME_NAMES) or {
-    stats = "WITStatsFrame",
-    config = "WITConfigFrame",
-    export = "WITExportFrame"
-}
+local frameNames = addon.vars.FRAME_NAMES
 
-local function RemoveFromSpecialFrames(frameName)
-    if type(UISpecialFrames) ~= "table" then
-        return
-    end
-
-    for index, name in pairs(UISpecialFrames) do
-        if name == frameName then
-            UISpecialFrames[index] = nil
-        end
-    end
-end
-
-local function AddToSpecialFrames(frameName)
-    if type(UISpecialFrames) ~= "table" then
-        return
-    end
-
-    for _, name in pairs(UISpecialFrames) do
-        if name == frameName then
-            return
-        end
-    end
-
-    table_insert(UISpecialFrames, frameName)
-end
-
--- Keep Esc behavior classic: child dialogs close before the main table
+-- Close with Esc only the topmost window: the export dialog before the stats table
 addon.uiSpecialFrames = {
-    UpdateEscOrder = function(statsShown, configShown, exportShown)
-        RemoveFromSpecialFrames(frameNames.stats)
-        RemoveFromSpecialFrames(frameNames.config)
-        RemoveFromSpecialFrames(frameNames.export)
+    UpdateEscOrder = function(statsShown, exportShown)
+        -- Backwards and with tremove: a hole in the list would hide the frames of other AddOns behind it
+        for index = #UISpecialFrames, 1, -1 do
+            if UISpecialFrames[index] == frameNames.stats or UISpecialFrames[index] == frameNames.export then
+                tremove(UISpecialFrames, index)
+            end
+        end
 
         if exportShown then
-            AddToSpecialFrames(frameNames.export)
-            return
-        end
-
-        if configShown then
-            AddToSpecialFrames(frameNames.config)
-            return
-        end
-
-        if statsShown then
-            AddToSpecialFrames(frameNames.stats)
+            tinsert(UISpecialFrames, frameNames.export)
+        elseif statsShown then
+            tinsert(UISpecialFrames, frameNames.stats)
         end
     end
 }

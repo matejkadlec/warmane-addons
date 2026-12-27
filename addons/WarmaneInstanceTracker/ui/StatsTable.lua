@@ -1,4 +1,4 @@
-local addonName, addon = ...
+local _, addon = ...
 
 local type = type
 local pairs = pairs
@@ -6,7 +6,6 @@ local ipairs = ipairs
 local tostring = tostring
 local table_concat = table.concat
 local table_sort = table.sort
-local math_floor = math.floor
 local string_format = string.format
 local string_find = string.find
 local string_gsub = string.gsub
@@ -17,14 +16,12 @@ local UnitLevel = UnitLevel
 
 addon.ui = addon.ui or {}
 
-local vars = addon.vars or {}
-local TABLE_ROWS_DISPLAYED = vars.TABLE_ROWS_DISPLAYED or 12
-local TABLE_ROW_HEIGHT = vars.TABLE_ROW_HEIGHT or 20
-local TABLE_COLUMN_SPACING = vars.TABLE_COLUMN_SPACING or 6
-local TABLE_COLUMNS = vars.TABLE_COLUMNS or {}
-local frameNames = vars.FRAME_NAMES or {
-    stats = "WITStatsFrame"
-}
+local vars = addon.vars
+local TABLE_ROWS_DISPLAYED = vars.TABLE_ROWS_DISPLAYED
+local TABLE_ROW_HEIGHT = vars.TABLE_ROW_HEIGHT
+local TABLE_COLUMN_SPACING = vars.TABLE_COLUMN_SPACING
+local TABLE_COLUMNS = vars.TABLE_COLUMNS
+local frameNames = vars.FRAME_NAMES
 
 -- Keep the table frame width tied to configured columns instead of a fixed gutter
 local function CalculateTableContentWidth()
@@ -42,10 +39,8 @@ end
 
 -- Build and manage the run-statistics table frame
 addon.ui.CreateStatsTable = function(options)
-    options = options or {}
-
     local utils = addon.utils
-    local format = addon.format or {}
+    local format = addon.format
 
     local statsFrame = nil
     local statsScrollFrame = nil
@@ -67,16 +62,9 @@ addon.ui.CreateStatsTable = function(options)
     local displayNameAliases = addon.DUNGEON_INSTANCE_NAME_ALIASES or {}
 
     local function ApplyStatsFrameScale()
-        if not statsFrame or not utils or type(utils.GetStatsTableScale) ~= "function" then
-            return
+        if statsFrame then
+            statsFrame:SetScale(utils.GetStatsTableScale() / 100)
         end
-
-        local scalePercent = utils.GetStatsTableScale()
-        if type(scalePercent) ~= "number" then
-            scalePercent = 100
-        end
-
-        statsFrame:SetScale(scalePercent / 100)
     end
 
     local function BuildInstanceLevelRanges()
@@ -168,59 +156,8 @@ addon.ui.CreateStatsTable = function(options)
             or configuredLevelRanges[rawName]
     end
 
-    local function FormatNumberWithCommas(number)
-        if type(number) ~= "number" then
-            return "0"
-        end
-
-        local rounded = math_floor(number + 0.5)
-        local sign = ""
-
-        if rounded < 0 then
-            sign = "-"
-            rounded = -rounded
-        end
-
-        local formatted = tostring(rounded)
-
-        while true do
-            local nextFormatted, replacements = string_gsub(formatted, "^(%d+)(%d%d%d)", "%1,%2")
-            formatted = nextFormatted
-            if replacements == 0 then
-                break
-            end
-        end
-
-        return sign .. formatted
-    end
-
-    local function FormatTableTime(seconds)
-        if type(seconds) ~= "number" or seconds < 0 then
-            return "0:00:00"
-        end
-
-        local totalSeconds = math_floor(seconds + 0.5)
-        local hours = math_floor(totalSeconds / 3600)
-        local minutes = math_floor((totalSeconds % 3600) / 60)
-        local remainingSeconds = totalSeconds % 60
-
-        return string_format("%d:%02d:%02d", hours, minutes, remainingSeconds)
-    end
-
-    local function HasXPData(data)
-        return type(data) == "table" and type(data.xpRuns) == "number" and data.xpRuns > 0
-    end
-
     local function HasLevelProgressData(data)
         return type(data) == "table" and type(data.levelProgressRuns) == "number" and data.levelProgressRuns > 0
-    end
-
-    local function FormatLevelProgress(value)
-        if type(format.LevelProgress) == "function" then
-            return format.LevelProgress(value)
-        end
-
-        return "-"
     end
 
     local function FormatCharacterName(data)
@@ -256,18 +193,14 @@ addon.ui.CreateStatsTable = function(options)
             return FormatInstanceNameWithLevelRange(data.instanceName)
         elseif key == "totalRuns" then
             return tostring(data.totalRuns or 0)
-        elseif key == "averageXP" then
-            return HasXPData(data) and FormatNumberWithCommas(data.averageXP or 0) or "-"
         elseif key == "averageTime" then
-            return FormatTableTime(data.averageTime or 0)
-        elseif key == "averageXPPerMinute" then
-            return HasXPData(data) and FormatNumberWithCommas(data.averageXPPerMinute or 0) or "-"
+            return format.TableTime(data.averageTime or 0)
         elseif key == "averageLevelsPerMinute" then
-            return HasLevelProgressData(data) and FormatLevelProgress(data.averageLevelsPerMinute) or "-"
+            return HasLevelProgressData(data) and format.LevelProgress(data.averageLevelsPerMinute) or "-"
         elseif key == "averageLevelsPerRun" then
-            return HasLevelProgressData(data) and FormatLevelProgress(data.averageLevelsPerRun) or "-"
+            return HasLevelProgressData(data) and format.LevelProgress(data.averageLevelsPerRun) or "-"
         elseif key == "fastestTime" then
-            return FormatTableTime(data.fastestTime or 0)
+            return format.TableTime(data.fastestTime or 0)
         end
 
         return tostring(data[key] or "")
@@ -288,11 +221,8 @@ addon.ui.CreateStatsTable = function(options)
             return nil
         end
 
-        if column.dashLast and not HasXPData(data) then
-            if column.key == "averageLevelsPerMinute" or column.key == "averageLevelsPerRun" then
-                return HasLevelProgressData(data) and data[column.key] or nil
-            end
-
+        -- Rows that show a dash go below the others in both directions
+        if column.dashLast and not HasLevelProgressData(data) then
             return nil
         end
 
@@ -362,12 +292,8 @@ addon.ui.CreateStatsTable = function(options)
     end
 
     local function RowMatchesLevelRange(data)
-        if not utils or type(utils.GetStatsLevelRange) ~= "function" then
-            return true
-        end
-
         local levelRange = utils.GetStatsLevelRange()
-        if type(levelRange) ~= "number" or levelRange <= 0 then
+        if levelRange <= 0 then
             return true
         end
 
@@ -494,13 +420,9 @@ addon.ui.CreateStatsTable = function(options)
         selectedCharacters = {}
         selectedCharacterCount = 0
 
-        if utils and type(utils.GetStatsCharacterFilterMode) == "function" and
-            utils.GetStatsCharacterFilterMode() == "current" then
-            local currentCharacter = type(UnitName) == "function" and UnitName("player") or nil
-            if type(currentCharacter) == "string" and currentCharacter ~= "" then
-                selectedCharacters[currentCharacter] = true
-                selectedCharacterCount = 1
-            end
+        if utils.GetStatsCharacterFilterMode() == "current" then
+            selectedCharacters[UnitName("player")] = true
+            selectedCharacterCount = 1
         end
 
         UpdateCharacterDropdownText()
@@ -586,7 +508,7 @@ addon.ui.CreateStatsTable = function(options)
             info.arg1 = characterName
             info.checked = selectedCharacters[characterName] == true
             info.keepShownOnClick = 1
-            info.func = function(button, selectedName)
+            info.func = function(_, selectedName)
                 ToggleCharacterSelection(selectedName)
                 UpdateCharacterDropdownText()
                 ApplyFiltersAndSort(true)
@@ -639,9 +561,7 @@ addon.ui.CreateStatsTable = function(options)
     end
 
     local function NotifyVisibilityChanged()
-        if type(options.onVisibilityChanged) == "function" then
-            options.onVisibilityChanged()
-        end
+        options.onVisibilityChanged()
     end
 
     local function CreateFrameIfNeeded()
@@ -691,9 +611,7 @@ addon.ui.CreateStatsTable = function(options)
         configButton:SetPoint("TOPRIGHT", statsFrame, "TOPRIGHT", -12, -43)
         configButton:SetText("Settings")
         configButton:SetScript("OnClick", function()
-            if type(options.toggleConfig) == "function" then
-                options.toggleConfig()
-            end
+            options.toggleConfig()
         end)
 
         local exportButton = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
@@ -702,9 +620,7 @@ addon.ui.CreateStatsTable = function(options)
         exportButton:SetPoint("TOPRIGHT", configButton, "TOPLEFT", -4, 0)
         exportButton:SetText("Export")
         exportButton:SetScript("OnClick", function()
-            if type(options.onExport) == "function" then
-                options.onExport(BuildExportCSV())
-            end
+            options.onExport(BuildExportCSV())
         end)
 
         local searchLabel = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -838,9 +754,7 @@ addon.ui.CreateStatsTable = function(options)
         Export = function()
             CreateFrameIfNeeded()
             Refresh()
-            if type(options.onExport) == "function" then
-                options.onExport(BuildExportCSV())
-            end
+            options.onExport(BuildExportCSV())
         end,
         Refresh = function()
             Refresh()

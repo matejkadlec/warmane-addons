@@ -1,8 +1,12 @@
 ## Interface: 30300
 ## Title: |cFFFF8000Warmane|r Healer Mana
 ## Notes: Warns your group when you are low on mana as a healer.
-## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.0
-## SavedVariables: HealerManaSettings
+## Author: Matej Kadlec (Jim Morioriarty)
+## Version: 1.1
+## SavedVariables: WarmaneHealerManaSettings, HealerManaSettings
+## X-License: MIT
+## X-Repository: https://github.com/matejkadlec/warmane-addons
 
+Shared.lua
+HealerGroup.lua
 WarmaneHealerMana.lua

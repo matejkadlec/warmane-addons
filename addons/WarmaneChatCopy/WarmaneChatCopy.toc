@@ -1,8 +1,13 @@
 ## Interface: 30300
 ## Title: |cFFFF8000Warmane|r Chat Copy
-## Notes: Click on the channel name to copy the chat message.
-## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.1
+## Notes: Copies chat messages with a click on their channel name or text.
+## Author: Matej Kadlec (Jim Morioriarty)
+## Version: 1.2
 ## SavedVariables: WarmaneChatCopySettings
+## X-License: MIT
+## X-Repository: https://github.com/matejkadlec/warmane-addons
 
-WarmaneChatCopy.xml
+Shared.lua
+MessageLinks.lua
+CopyWindow.lua
+WarmaneChatCopy.lua

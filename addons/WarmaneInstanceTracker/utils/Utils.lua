@@ -1,4 +1,4 @@
-local addonName, addon = ...
+local _, addon = ...
 
 -- Cache frequently used functions
 local type = type
@@ -49,56 +49,64 @@ local function IsValidText(value)
     return type(value) == "string" and value ~= ""
 end
 
+-- Up to version 4.0 the saved variables had names any other AddOn could use too: take the data over once
+local function MigrateSavedVariables()
+    WarmaneInstanceTrackerRuns = WarmaneInstanceTrackerRuns or InstancesData
+    WarmaneInstanceTrackerSettings = WarmaneInstanceTrackerSettings or SettingsData
+    WarmaneInstanceTrackerDebug = WarmaneInstanceTrackerDebug or DebugData
+    InstancesData, SettingsData, DebugData = nil, nil, nil
+end
+
 -- Ensure saved variable roots exist and keep expected table shapes
 local function EnsureSavedVariableTables()
-    if type(InstancesData) ~= "table" then
-        InstancesData = {}
+    if type(WarmaneInstanceTrackerRuns) ~= "table" then
+        WarmaneInstanceTrackerRuns = {}
     end
-    if type(SettingsData) ~= "table" then
-        SettingsData = {}
+    if type(WarmaneInstanceTrackerSettings) ~= "table" then
+        WarmaneInstanceTrackerSettings = {}
     end
-    if type(DebugData) ~= "table" then
-        DebugData = {}
-    end
-
-    if type(InstancesData.instances) ~= "table" then
-        InstancesData.instances = {}
-    end
-    if type(InstancesData.instanceStats) ~= "table" then
-        InstancesData.instanceStats = {}
-    end
-    if type(InstancesData.characterLevels) ~= "table" then
-        InstancesData.characterLevels = {}
-    end
-    if type(InstancesData.activeRun) ~= "table" then
-        InstancesData.activeRun = nil
+    if type(WarmaneInstanceTrackerDebug) ~= "table" then
+        WarmaneInstanceTrackerDebug = {}
     end
 
-    if type(DebugData.deathLog) ~= "table" then
-        DebugData.deathLog = {}
+    if type(WarmaneInstanceTrackerRuns.instances) ~= "table" then
+        WarmaneInstanceTrackerRuns.instances = {}
+    end
+    if type(WarmaneInstanceTrackerRuns.instanceStats) ~= "table" then
+        WarmaneInstanceTrackerRuns.instanceStats = {}
+    end
+    if type(WarmaneInstanceTrackerRuns.characterLevels) ~= "table" then
+        WarmaneInstanceTrackerRuns.characterLevels = {}
+    end
+    if type(WarmaneInstanceTrackerRuns.activeRun) ~= "table" then
+        WarmaneInstanceTrackerRuns.activeRun = nil
+    end
+
+    if type(WarmaneInstanceTrackerDebug.deathLog) ~= "table" then
+        WarmaneInstanceTrackerDebug.deathLog = {}
     end
 end
 
 -- Apply default values for user/developer settings
 local function EnsureDefaultSettings()
     for key, defaultValue in pairs(DEFAULT_SETTINGS) do
-        if type(defaultValue) == "boolean" and type(SettingsData[key]) ~= "boolean" then
-            SettingsData[key] = defaultValue
+        if type(defaultValue) == "boolean" and type(WarmaneInstanceTrackerSettings[key]) ~= "boolean" then
+            WarmaneInstanceTrackerSettings[key] = defaultValue
         end
     end
 
-    if not VALID_STATS_CHARACTER_FILTER_MODES[SettingsData.statsCharacterFilterMode] then
-        SettingsData.statsCharacterFilterMode = DEFAULT_SETTINGS.statsCharacterFilterMode
+    if not VALID_STATS_CHARACTER_FILTER_MODES[WarmaneInstanceTrackerSettings.statsCharacterFilterMode] then
+        WarmaneInstanceTrackerSettings.statsCharacterFilterMode = DEFAULT_SETTINGS.statsCharacterFilterMode
     end
 
-    if not VALID_STATS_LEVEL_RANGES[SettingsData.statsLevelRange] then
-        SettingsData.statsLevelRange = DEFAULT_SETTINGS.statsLevelRange
+    if not VALID_STATS_LEVEL_RANGES[WarmaneInstanceTrackerSettings.statsLevelRange] then
+        WarmaneInstanceTrackerSettings.statsLevelRange = DEFAULT_SETTINGS.statsLevelRange
     end
 
-    if type(SettingsData.statsTableScale) ~= "number" or
-        SettingsData.statsTableScale < MIN_STATS_TABLE_SCALE or
-        SettingsData.statsTableScale > MAX_STATS_TABLE_SCALE then
-        SettingsData.statsTableScale = DEFAULT_SETTINGS.statsTableScale
+    if type(WarmaneInstanceTrackerSettings.statsTableScale) ~= "number" or
+        WarmaneInstanceTrackerSettings.statsTableScale < MIN_STATS_TABLE_SCALE or
+        WarmaneInstanceTrackerSettings.statsTableScale > MAX_STATS_TABLE_SCALE then
+        WarmaneInstanceTrackerSettings.statsTableScale = DEFAULT_SETTINGS.statsTableScale
     end
 end
 
@@ -178,11 +186,11 @@ end
 
 -- Ensure aggregate table always exists
 local function EnsureInstanceStatsTable()
-    if type(InstancesData.instanceStats) ~= "table" then
-        InstancesData.instanceStats = {}
+    if type(WarmaneInstanceTrackerRuns.instanceStats) ~= "table" then
+        WarmaneInstanceTrackerRuns.instanceStats = {}
     end
-    if type(InstancesData.characterLevels) ~= "table" then
-        InstancesData.characterLevels = {}
+    if type(WarmaneInstanceTrackerRuns.characterLevels) ~= "table" then
+        WarmaneInstanceTrackerRuns.characterLevels = {}
     end
 end
 
@@ -194,19 +202,19 @@ local function UpdateCharacterLevel(character, level)
 
     local normalizedLevel = NormalizeLevel(level)
     if not normalizedLevel then
-        return InstancesData.characterLevels and InstancesData.characterLevels[character] or nil
+        return WarmaneInstanceTrackerRuns.characterLevels and WarmaneInstanceTrackerRuns.characterLevels[character] or nil
     end
 
     EnsureInstanceStatsTable()
 
-    local previousLevel = NormalizeLevel(InstancesData.characterLevels[character])
+    local previousLevel = NormalizeLevel(WarmaneInstanceTrackerRuns.characterLevels[character])
     if previousLevel and previousLevel > normalizedLevel then
         normalizedLevel = previousLevel
     end
 
-    InstancesData.characterLevels[character] = normalizedLevel
+    WarmaneInstanceTrackerRuns.characterLevels[character] = normalizedLevel
 
-    for _, record in pairs(InstancesData.instanceStats) do
+    for _, record in pairs(WarmaneInstanceTrackerRuns.instanceStats) do
         if type(record) == "table" and record.character == character then
             record.characterLevel = normalizedLevel
         end
@@ -256,7 +264,8 @@ local function RecalculateAverages(record)
     if type(record.levelProgressRuns) == "number" and record.levelProgressRuns > 0 then
         record.averageLevelsPerRun = RoundLevelProgress(record.totalLevelProgress / record.levelProgressRuns)
         if type(record.totalLevelProgressDuration) == "number" and record.totalLevelProgressDuration > 0 then
-            record.averageLevelsPerMinute = RoundLevelProgress(record.totalLevelProgress / (record.totalLevelProgressDuration / 60))
+            record.averageLevelsPerMinute =
+                RoundLevelProgress(record.totalLevelProgress / (record.totalLevelProgressDuration / 60))
         else
             record.averageLevelsPerMinute = 0
         end
@@ -298,7 +307,7 @@ local function UpsertInstanceStats(character, instanceName, duration, xpGained, 
     local knownLevel = UpdateCharacterLevel(character, characterLevel)
 
     local key = BuildStatsKey(character, instanceName)
-    local record = InstancesData.instanceStats[key]
+    local record = WarmaneInstanceTrackerRuns.instanceStats[key]
 
     if type(record) ~= "table" then
         record = {
@@ -316,7 +325,7 @@ local function UpsertInstanceStats(character, instanceName, duration, xpGained, 
             averageTime = 0,
             fastestTime = 0
         }
-        InstancesData.instanceStats[key] = record
+        WarmaneInstanceTrackerRuns.instanceStats[key] = record
     end
 
     record.character = character
@@ -336,7 +345,8 @@ local function UpsertInstanceStats(character, instanceName, duration, xpGained, 
     end
 
     if xpEligible == true and safeLevelsGained then
-        record.totalLevelProgress = (type(record.totalLevelProgress) == "number" and record.totalLevelProgress or 0) + safeLevelsGained
+        record.totalLevelProgress =
+            (type(record.totalLevelProgress) == "number" and record.totalLevelProgress or 0) + safeLevelsGained
         record.levelProgressRuns = (type(record.levelProgressRuns) == "number" and record.levelProgressRuns or 0) + 1
         record.totalLevelProgressDuration =
             (type(record.totalLevelProgressDuration) == "number" and record.totalLevelProgressDuration or 0) + duration
@@ -357,15 +367,12 @@ end
 
 -- Rebuild aggregate table from historical runs once during schema migration
 local function RebuildInstanceStatsFromInstances()
-    local savedCharacterLevels = type(InstancesData.characterLevels) == "table" and InstancesData.characterLevels or {}
-
-    InstancesData.instanceStats = {}
-    InstancesData.characterLevels = savedCharacterLevels
-    if type(InstancesData.instances) ~= "table" then
+    WarmaneInstanceTrackerRuns.instanceStats = {}
+    if type(WarmaneInstanceTrackerRuns.instances) ~= "table" then
         return
     end
 
-    for _, run in ipairs(InstancesData.instances) do
+    for _, run in ipairs(WarmaneInstanceTrackerRuns.instances) do
         if type(run) == "table" and
             IsValidText(run.character) and
             IsValidText(run.name) and
@@ -386,9 +393,9 @@ end
 local function SanitizeInstanceStats()
     EnsureInstanceStatsTable()
 
-    for key, record in pairs(InstancesData.instanceStats) do
+    for key, record in pairs(WarmaneInstanceTrackerRuns.instanceStats) do
         if not IsValidStatsRecord(record) then
-            InstancesData.instanceStats[key] = nil
+            WarmaneInstanceTrackerRuns.instanceStats[key] = nil
         else
             if type(record.xpRuns) ~= "number" then
                 record.xpRuns = 0
@@ -435,13 +442,13 @@ end
 
 -- Trim debug log size to configured cap
 local function TrimDebugLog()
-    if type(DebugData.deathLog) ~= "table" then
-        DebugData.deathLog = {}
+    if type(WarmaneInstanceTrackerDebug.deathLog) ~= "table" then
+        WarmaneInstanceTrackerDebug.deathLog = {}
         return
     end
 
-    while #DebugData.deathLog > DEBUG_LOG_MAX_ENTRIES do
-        tremove(DebugData.deathLog, 1)
+    while #WarmaneInstanceTrackerDebug.deathLog > DEBUG_LOG_MAX_ENTRIES do
+        tremove(WarmaneInstanceTrackerDebug.deathLog, 1)
     end
 end
 
@@ -469,17 +476,18 @@ addon.utils = {
 
     -- Create or initialize saved variables database with default values
     InitializeSavedData = function()
+        MigrateSavedVariables()
         EnsureSavedVariableTables()
         EnsureDefaultSettings()
 
-        if type(InstancesData.instances) ~= "table" then
-            InstancesData.instances = {}
+        if type(WarmaneInstanceTrackerRuns.instances) ~= "table" then
+            WarmaneInstanceTrackerRuns.instances = {}
         end
 
-        if InstancesData.statsSchemaVersion ~= STATS_SCHEMA_VERSION or
-            type(InstancesData.instanceStats) ~= "table" then
+        if WarmaneInstanceTrackerRuns.statsSchemaVersion ~= STATS_SCHEMA_VERSION or
+            type(WarmaneInstanceTrackerRuns.instanceStats) ~= "table" then
             RebuildInstanceStatsFromInstances()
-            InstancesData.statsSchemaVersion = STATS_SCHEMA_VERSION
+            WarmaneInstanceTrackerRuns.statsSchemaVersion = STATS_SCHEMA_VERSION
         end
 
         SanitizeInstanceStats()
@@ -491,7 +499,7 @@ addon.utils = {
         if type(instanceData) ~= "table" then
             return false
         end
-        if type(InstancesData) ~= "table" or type(InstancesData.instances) ~= "table" then
+        if type(WarmaneInstanceTrackerRuns) ~= "table" or type(WarmaneInstanceTrackerRuns.instances) ~= "table" then
             return false
         end
         if not IsValidText(instanceData.name) or
@@ -523,7 +531,7 @@ addon.utils = {
             instanceData.levelsGained = nil
         end
 
-        tinsert(InstancesData.instances, instanceData)
+        tinsert(WarmaneInstanceTrackerRuns.instances, instanceData)
         return UpsertInstanceStats(
             instanceData.character,
             instanceData.name,
@@ -537,28 +545,28 @@ addon.utils = {
 
     -- Persist the currently active run so /reload can resume it
     SaveActiveRun = function(activeRun)
-        if type(InstancesData) ~= "table" then
-            InstancesData = {}
+        if type(WarmaneInstanceTrackerRuns) ~= "table" then
+            WarmaneInstanceTrackerRuns = {}
         end
         if type(activeRun) ~= "table" then
-            InstancesData.activeRun = nil
+            WarmaneInstanceTrackerRuns.activeRun = nil
             return
         end
 
-        InstancesData.activeRun = activeRun
+        WarmaneInstanceTrackerRuns.activeRun = activeRun
     end,
 
     GetActiveRun = function()
-        if type(InstancesData) ~= "table" or type(InstancesData.activeRun) ~= "table" then
+        if type(WarmaneInstanceTrackerRuns) ~= "table" or type(WarmaneInstanceTrackerRuns.activeRun) ~= "table" then
             return nil
         end
 
-        return InstancesData.activeRun
+        return WarmaneInstanceTrackerRuns.activeRun
     end,
 
     ClearActiveRun = function()
-        if type(InstancesData) == "table" then
-            InstancesData.activeRun = nil
+        if type(WarmaneInstanceTrackerRuns) == "table" then
+            WarmaneInstanceTrackerRuns.activeRun = nil
         end
     end,
 
@@ -577,7 +585,7 @@ addon.utils = {
         UpdateCharacterLevel(character, normalizedLevel)
 
         local updatedRows = 0
-        for _, record in pairs(InstancesData.instanceStats) do
+        for _, record in pairs(WarmaneInstanceTrackerRuns.instanceStats) do
             if type(record) == "table" and record.character == character then
                 updatedRows = updatedRows + 1
             end
@@ -588,13 +596,13 @@ addon.utils = {
 
     -- Fetch aggregate stats rows for table UI rendering
     GetAllInstanceStatsRows = function()
-        if type(InstancesData) ~= "table" or type(InstancesData.instanceStats) ~= "table" then
+        if type(WarmaneInstanceTrackerRuns) ~= "table" or type(WarmaneInstanceTrackerRuns.instanceStats) ~= "table" then
             return {}
         end
 
         local rows = {}
 
-        for _, record in pairs(InstancesData.instanceStats) do
+        for _, record in pairs(WarmaneInstanceTrackerRuns.instanceStats) do
             if IsValidStatsRecord(record) then
                 rows[#rows + 1] = {
                     character = record.character,
@@ -626,8 +634,8 @@ addon.utils = {
     GetInstanceStats = function(instanceName)
         if not instanceName or type(instanceName) ~= "string" or
             instanceName == "" or
-            type(InstancesData) ~= "table" or
-            type(InstancesData.instanceStats) ~= "table" then
+            type(WarmaneInstanceTrackerRuns) ~= "table" or
+            type(WarmaneInstanceTrackerRuns.instanceStats) ~= "table" then
             return nil
         end
 
@@ -637,7 +645,7 @@ addon.utils = {
         end
 
         local key = BuildStatsKey(currentCharacter, instanceName)
-        local record = InstancesData.instanceStats[key]
+        local record = WarmaneInstanceTrackerRuns.instanceStats[key]
         if not IsValidStatsRecord(record) then
             return nil
         end
@@ -652,99 +660,62 @@ addon.utils = {
         }
     end,
 
-    -- User settings getters/setters
+    -- User settings; InitializeSavedData has set every missing or wrong value to its default
     IsInstanceTrackingEnabled = function()
-        return type(SettingsData) == "table" and SettingsData.enableInstanceTracking ~= false
+        return WarmaneInstanceTrackerSettings.enableInstanceTracking
     end,
 
     SetInstanceTrackingEnabled = function(enabled)
-        if type(SettingsData) ~= "table" then
-            SettingsData = {}
-        end
-        SettingsData.enableInstanceTracking = enabled == true
+        WarmaneInstanceTrackerSettings.enableInstanceTracking = enabled
     end,
 
     IsPartyMessageEnabled = function()
-        return type(SettingsData) == "table" and SettingsData.enablePartyMessage ~= false
+        return WarmaneInstanceTrackerSettings.enablePartyMessage
     end,
 
     SetPartyMessageEnabled = function(enabled)
-        if type(SettingsData) ~= "table" then
-            SettingsData = {}
-        end
-        SettingsData.enablePartyMessage = enabled == true
+        WarmaneInstanceTrackerSettings.enablePartyMessage = enabled
     end,
 
     GetStatsCharacterFilterMode = function()
-        if type(SettingsData) ~= "table" or not VALID_STATS_CHARACTER_FILTER_MODES[SettingsData.statsCharacterFilterMode] then
-            return DEFAULT_SETTINGS.statsCharacterFilterMode
-        end
-        return SettingsData.statsCharacterFilterMode
+        return WarmaneInstanceTrackerSettings.statsCharacterFilterMode
     end,
 
     SetStatsCharacterFilterMode = function(mode)
-        if type(SettingsData) ~= "table" then
-            SettingsData = {}
-        end
-        SettingsData.statsCharacterFilterMode = VALID_STATS_CHARACTER_FILTER_MODES[mode] and mode or DEFAULT_SETTINGS.statsCharacterFilterMode
+        WarmaneInstanceTrackerSettings.statsCharacterFilterMode = mode
     end,
 
     GetStatsLevelRange = function()
-        if type(SettingsData) ~= "table" or not VALID_STATS_LEVEL_RANGES[SettingsData.statsLevelRange] then
-            return DEFAULT_SETTINGS.statsLevelRange
-        end
-        return SettingsData.statsLevelRange
+        return WarmaneInstanceTrackerSettings.statsLevelRange
     end,
 
     SetStatsLevelRange = function(levelRange)
-        if type(SettingsData) ~= "table" then
-            SettingsData = {}
-        end
-        SettingsData.statsLevelRange = VALID_STATS_LEVEL_RANGES[levelRange] and levelRange or DEFAULT_SETTINGS.statsLevelRange
+        WarmaneInstanceTrackerSettings.statsLevelRange = levelRange
     end,
 
     GetStatsTableScale = function()
-        if type(SettingsData) ~= "table" or type(SettingsData.statsTableScale) ~= "number" then
-            return DEFAULT_SETTINGS.statsTableScale
-        end
-        if SettingsData.statsTableScale < MIN_STATS_TABLE_SCALE or SettingsData.statsTableScale > MAX_STATS_TABLE_SCALE then
-            return DEFAULT_SETTINGS.statsTableScale
-        end
-        return SettingsData.statsTableScale
+        return WarmaneInstanceTrackerSettings.statsTableScale
     end,
 
     SetStatsTableScale = function(scalePercent)
-        if type(SettingsData) ~= "table" then
-            SettingsData = {}
-        end
-        if type(scalePercent) ~= "number" or scalePercent < MIN_STATS_TABLE_SCALE or scalePercent > MAX_STATS_TABLE_SCALE then
-            SettingsData.statsTableScale = DEFAULT_SETTINGS.statsTableScale
-            return
-        end
-        SettingsData.statsTableScale = scalePercent
+        WarmaneInstanceTrackerSettings.statsTableScale = scalePercent
     end,
 
-    -- Developer settings getters/setters
+    -- Developer settings
     IsDebugPrintingEnabled = function()
-        return type(SettingsData) == "table" and SettingsData.enableDebugPrinting == true
+        return WarmaneInstanceTrackerSettings.enableDebugPrinting
     end,
 
     SetDebugPrintingEnabled = function(enabled)
-        if type(SettingsData) ~= "table" then
-            SettingsData = {}
-        end
-        SettingsData.enableDebugPrinting = enabled == true
+        WarmaneInstanceTrackerSettings.enableDebugPrinting = enabled
     end,
 
     IsDebugLoggingEnabled = function()
-        return type(SettingsData) == "table" and SettingsData.enableDebugLogging == true
+        return WarmaneInstanceTrackerSettings.enableDebugLogging
     end,
 
     SetDebugLoggingEnabled = function(enabled)
-        if type(SettingsData) ~= "table" then
-            SettingsData = {}
-        end
-        SettingsData.enableDebugLogging = enabled == true
+        WarmaneInstanceTrackerSettings.enableDebugLogging = enabled
     end,
 
     -- Debug log helpers
@@ -752,29 +723,8 @@ addon.utils = {
         if type(entry) ~= "table" then
             return false
         end
-        if type(DebugData) ~= "table" then
-            DebugData = {}
-        end
-        if type(DebugData.deathLog) ~= "table" then
-            DebugData.deathLog = {}
-        end
-
-        tinsert(DebugData.deathLog, entry)
+        tinsert(WarmaneInstanceTrackerDebug.deathLog, entry)
         TrimDebugLog()
         return true
-    end,
-
-    GetDebugDeathLogCount = function()
-        if type(DebugData) ~= "table" or type(DebugData.deathLog) ~= "table" then
-            return 0
-        end
-        return #DebugData.deathLog
-    end,
-
-    ClearDebugDeathLog = function()
-        if type(DebugData) ~= "table" then
-            DebugData = {}
-        end
-        DebugData.deathLog = {}
     end
 }

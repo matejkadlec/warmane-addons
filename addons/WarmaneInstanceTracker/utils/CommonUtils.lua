@@ -1,9 +1,8 @@
-local addonName, addon = ...
+local _, addon = ...
 
 -- Cache frequently used functions
 local type = type
 local pcall = pcall
-local math_floor = math.floor
 local string_format = string.format
 local string_sub = string.sub
 

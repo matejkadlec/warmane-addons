@@ -1,487 +1,206 @@
 local addonName, addon = ...
 
--- Cache frequently used functions
-local getglobal = getglobal
+local GetTime = GetTime
+local GetWintergraspWaitTime = GetWintergraspWaitTime
 local ipairs = ipairs
-local print = print
-local tostring = tostring
-local type = type
-local pcall = pcall
 local math_floor = math.floor
 local string_format = string.format
-local string_lower = string.lower
-local UnitLevel = UnitLevel
-local strsplit = strsplit
-local strtrim = strtrim
 
--- Define color codes
-local COLOR = {
-    ORANGE = "|cFFFF8000",
-    YELLOW = "|cFFFFFF00",
-    RED = "|cFFFF0000"
-}
+local shared = addon.shared
 
--- Format general messages with prefix and optional value
-local function FormatMessage(prefix, msg, value)
-    if type(prefix) ~= "string" or type(msg) ~= "string" then return "" end
-    local formattedPrefix = string_format("%s[%s]", COLOR.ORANGE, prefix)
-    if value then
-        return string_format("%s %s%s %s%s|r",
-            formattedPrefix, COLOR.YELLOW, msg, COLOR.ORANGE, value)
-    end
-    return string_format("%s %s%s|r", formattedPrefix, COLOR.YELLOW, msg)
-end
+local FULL_NAME = "WarmaneWGReminder"
+local DEFAULTS = { enabled = true }
 
--- Format error messages with colored prefix and red body
-local function FormatErrorMessage(prefix, msg)
-    if type(prefix) ~= "string" or type(msg) ~= "string" then return "" end
-    return string_format("%s[%s] %sFailed to %s|r",
-        COLOR.ORANGE, prefix, COLOR.RED, msg)
-end
-
--- Reminder thresholds in minutes before battle
-local REMINDER_MINUTES = {30, 15, 5}
-local INITIAL_NOTICE_UPPER_SECONDS = 15 * 60
-local FIVE_MINUTES_SECONDS = 5 * 60
 local REQUIRED_LEVEL = 80
-local ADDON_PREFIX = "WWR"
-local ADDON_FULL_NAME = "WarmaneWGReminder"
-local DEFAULT_ADDON_ENABLED = true
-local PARENT_CATEGORY_NAME = "Warmane AddOns"
-local PARENT_PANEL_NAME = "WarmaneAddOnsInterfaceOptionsPanel"
-
--- Polling interval in seconds
+-- Minutes before the battle that get a reminder, longest first
+local REMINDER_MINUTES = { 30, 15, 5 }
+-- A login this close to the battle shows the exact time once
+local LOGIN_NOTICE_SECONDS = 15 * 60
 local CHECK_INTERVAL = 5
+-- The game reports no time during a battle, but sometimes also for a moment after a loading screen:
+-- only a countdown this close to zero counts as the start of the battle
+local START_TOLERANCE = 30
 
--- Create frame for event handling and timer management
-local frame = CreateFrame("Frame")
+local chat = shared.CreateChat("WWR")
+local settings = DEFAULTS
+local eventFrame = CreateFrame("Frame")
 
--- State tracking variables
-local remindersSent = {}
-local lastWaitTime = nil
-local battleActive = false
-local initialCheckDone = false
-local countdownInitialized = false
-local reminderActive = false
-local interfaceOptionsPanel = nil
-local interfaceOptionsCheckbox = nil
+local isActive = false
+local isBattleActive = false
+-- GetTime() of the next battle, nil while it is unknown
+local battleStartsAt = nil
+-- [minutes] = true for the reminders of this countdown that are done
+local remindersDone = {}
 
-local RefreshInterfaceOptions
+--------------------------------------------------------------------------------
+-- Battle timer
+--------------------------------------------------------------------------------
 
--- Create the saved settings table and populate validated defaults
-local function InitializeSavedData()
-    if type(WarmaneWGReminderSettings) ~= "table" then
-        WarmaneWGReminderSettings = {}
-    end
-
-    if type(WarmaneWGReminderSettings.enabled) ~= "boolean" then
-        WarmaneWGReminderSettings.enabled = DEFAULT_ADDON_ENABLED
-    end
-end
-
--- Read the current persisted enabled state safely
-local function IsAddonEnabled()
-    InitializeSavedData()
-    return WarmaneWGReminderSettings.enabled
-end
-
--- Persist one validated enabled state
-local function SetSavedAddonEnabled(enabled)
-    InitializeSavedData()
-    WarmaneWGReminderSettings.enabled = enabled and true or false
-end
-
--- Resets all reminder flags for the next battle cycle
-local function ResetReminders()
-    for _, minutes in ipairs(REMINDER_MINUTES) do
-        remindersSent[minutes] = false
-    end
-end
-
--- Query the Wintergrasp timer API without throwing Lua errors
-local function QueryWintergraspWaitTime()
-    if type(GetWintergraspWaitTime) ~= "function" then
-        return false, nil
-    end
-
-    local success, waitTime = pcall(GetWintergraspWaitTime)
-    if not success then
-        return false, nil
-    end
-
-    return true, waitTime
-end
-
--- Safely get time until next Wintergrasp battle
+-- Seconds until the next battle, nil during a battle or while the game does not know
 local function GetTimeUntilBattle()
-    local isAvailable, waitTime = QueryWintergraspWaitTime()
-    if isAvailable and type(waitTime) == "number" and waitTime > 0 then
+    local waitTime = GetWintergraspWaitTime()
+    if waitTime and waitTime > 0 then
         return waitTime
     end
     return nil
 end
 
--- Format seconds into a human-readable time string with appropriate units
+local function FormatUnit(value, unit)
+    return string_format("%d %s%s", value, unit, value == 1 and "" or "s")
+end
+
+-- "2 hours 5 minutes", "4 minutes 30 seconds" or "12 seconds"; a zero second part is left out
 local function FormatTime(seconds)
-    if type(seconds) ~= "number" or seconds < 0 then return "0 seconds" end
-    local totalMinutes = math_floor(seconds / 60)
-    local secs = math_floor(seconds % 60)
+    local hours = math_floor(seconds / 3600)
+    local minutes = math_floor(seconds % 3600 / 60)
+    local rest = math_floor(seconds % 60)
 
-    if totalMinutes >= 60 then
-        -- Show hours and minutes (no seconds)
-        local hours = math_floor(totalMinutes / 60)
-        local mins = totalMinutes % 60
-        local hourStr = hours == 1 and "1 hour" or (hours .. " hours")
-        if mins == 0 then
-            return hourStr
-        end
-        local minStr = mins == 1 and "1 minute" or (mins .. " minutes")
-        return hourStr .. " " .. minStr
-    elseif totalMinutes > 0 then
-        -- Show minutes and seconds
-        local minStr = totalMinutes == 1 and "1 minute" or (totalMinutes .. " minutes")
-        if secs == 0 then
-            return minStr
-        end
-        local secStr = secs == 1 and "1 second" or (secs .. " seconds")
-        return minStr .. " " .. secStr
-    else
-        -- Less than 1 minute, show seconds only
-        return secs == 1 and "1 second" or (secs .. " seconds")
+    if hours > 0 then
+        return FormatUnit(hours, "hour") .. (minutes > 0 and " " .. FormatUnit(minutes, "minute") or "")
+    elseif minutes > 0 then
+        return FormatUnit(minutes, "minute") .. (rest > 0 and " " .. FormatUnit(rest, "second") or "")
     end
+    return FormatUnit(rest, "second")
 end
 
--- Show one precise login message only inside the final 15 minutes, excluding the 5 minute threshold
-local function ShouldShowInitialWaitMessage(waitTime)
-    return waitTime < FIVE_MINUTES_SECONDS
-        or (waitTime > FIVE_MINUTES_SECONDS and waitTime < INITIAL_NOTICE_UPPER_SECONDS)
-end
-
--- Store the current countdown state without replaying already-passed thresholds
-local function InitializeReminderState(waitTime, showInitialWaitMessage)
-    ResetReminders()
-
-    if waitTime then
-        for _, minutes in ipairs(REMINDER_MINUTES) do
-            if waitTime < minutes * 60 then
-                remindersSent[minutes] = true
-            end
+-- Mark the reminders this countdown has reached and return the last one that is new
+local function UpdateReminders(waitTime)
+    local reached = nil
+    for _, minutes in ipairs(REMINDER_MINUTES) do
+        local isDue = waitTime <= minutes * 60
+        if isDue and not remindersDone[minutes] then
+            reached = minutes
         end
-
-        if showInitialWaitMessage and ShouldShowInitialWaitMessage(waitTime) then
-            print(FormatMessage(ADDON_PREFIX, "Battle for Wintergrasp starts in", FormatTime(waitTime)))
-        end
-
-        lastWaitTime = waitTime
-        battleActive = false
-        countdownInitialized = true
-    else
-        -- A nil timer at login can mean active battle or unavailable API, so keep the state unknown.
-        battleActive = false
-        lastWaitTime = nil
-        countdownInitialized = false
+        remindersDone[minutes] = isDue
     end
+    return reached
 end
 
--- Initialize reminder flags based on current wait time
-local function InitializeReminders(showInitialWaitMessage)
-    local waitTime = GetTimeUntilBattle()
-    InitializeReminderState(waitTime, showInitialWaitMessage)
-end
-
--- Checks battle state transitions and sends reminders
-local function CheckBattleStatus()
+local function CheckBattle()
     local waitTime = GetTimeUntilBattle()
 
-    if waitTime then
-        if not countdownInitialized and not battleActive then
-            InitializeReminderState(waitTime, true)
-            initialCheckDone = true
-            return
+    if not waitTime then
+        if battleStartsAt and GetTime() >= battleStartsAt - START_TOLERANCE then
+            chat.Print("Battle for Wintergrasp has started!")
+            isBattleActive = true
+            battleStartsAt = nil
         end
-
-        -- We have a countdown, battle is not active
-        if battleActive and initialCheckDone then
-            -- Transition: battle was active, now ended (only notify if we were online)
-            print(FormatMessage(ADDON_PREFIX, "Battle for Wintergrasp has ended"))
-        end
-        if battleActive then
-            ResetReminders()
-            battleActive = false
-        end
-
-        -- Check reminder thresholds
-        for _, minutes in ipairs(REMINDER_MINUTES) do
-            local thresholdSeconds = minutes * 60
-            if waitTime <= thresholdSeconds
-                and (not lastWaitTime or lastWaitTime >= thresholdSeconds)
-                and not remindersSent[minutes] then
-                print(FormatMessage(ADDON_PREFIX, "Battle for Wintergrasp starts in", minutes .. " minutes"))
-                remindersSent[minutes] = true
-            end
-        end
-
-        lastWaitTime = waitTime
-        countdownInitialized = true
-    else
-        -- nil means battle is active or API unavailable
-        if lastWaitTime and not battleActive and initialCheckDone then
-            -- Transition: had countdown, now nil → battle started (only notify if we were online)
-            print(FormatMessage(ADDON_PREFIX, "Battle for Wintergrasp has started!"))
-        end
-        if lastWaitTime and not battleActive then
-            battleActive = true
-        end
-        lastWaitTime = nil
-        countdownInitialized = false
-    end
-
-    initialCheckDone = true
-end
-
--- True only for characters where this addon should be active
-local function IsReminderAllowedForLevel()
-    return type(UnitLevel) == "function" and UnitLevel("player") == REQUIRED_LEVEL
-end
-
--- Start reminder polling and initialize runtime state
-local function ActivateReminder(self, showLoadedMessage)
-    if reminderActive then
         return
     end
 
-    if type(GetWintergraspWaitTime) ~= "function" then
-        print(FormatMessage(ADDON_PREFIX, "Wintergrasp timer API unavailable"))
-        return
+    if isBattleActive then
+        chat.Print("Battle for Wintergrasp has ended")
+        isBattleActive = false
     end
 
-    initialCheckDone = false
-    InitializeReminders(true)
-    self.timer = 0
-    self:SetScript("OnUpdate", function(frameRef, elapsed)
-        frameRef.timer = (frameRef.timer or 0) + elapsed
-        if frameRef.timer >= CHECK_INTERVAL then
-            CheckBattleStatus()
-            frameRef.timer = 0
+    local isFirstCheck = battleStartsAt == nil
+    battleStartsAt = GetTime() + waitTime
+    local reached = UpdateReminders(waitTime)
+
+    if isFirstCheck then
+        -- Reminders from before the login are not repeated
+        if waitTime < LOGIN_NOTICE_SECONDS then
+            chat.Print("Battle for Wintergrasp starts in", FormatTime(waitTime))
+        end
+    elseif reached then
+        chat.Print("Battle for Wintergrasp starts in", FormatUnit(reached, "minute"))
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Activation
+--------------------------------------------------------------------------------
+
+local function Activate()
+    isActive = true
+    CheckBattle()
+
+    local elapsedTime = 0
+    eventFrame:SetScript("OnUpdate", function(_, elapsed)
+        elapsedTime = elapsedTime + elapsed
+        if elapsedTime >= CHECK_INTERVAL then
+            elapsedTime = 0
+            CheckBattle()
         end
     end)
+end
 
-    reminderActive = true
-    if showLoadedMessage then
-        print(FormatMessage(ADDON_PREFIX, ADDON_FULL_NAME .. " loaded"))
+local function Deactivate()
+    eventFrame:SetScript("OnUpdate", nil)
+    isActive = false
+    isBattleActive = false
+    battleStartsAt = nil
+    remindersDone = {}
+end
+
+-- Only level 80 characters can join the battle
+local function RefreshActivation(level)
+    local shouldBeActive = settings.enabled and level >= REQUIRED_LEVEL
+    if shouldBeActive and not isActive then
+        Activate()
+    elseif isActive and not shouldBeActive then
+        Deactivate()
     end
 end
 
--- Stop reminder polling and clear transient state
-local function DeactivateReminder(self)
-    self:SetScript("OnUpdate", nil)
-    self.timer = 0
-    reminderActive = false
-    ResetReminders()
-    lastWaitTime = nil
-    battleActive = false
-    initialCheckDone = false
-    countdownInitialized = false
-end
-
--- Apply activation state based on current character level
-local function RefreshReminderActivation(self, showLoadedMessage)
-    if not IsAddonEnabled() then
-        DeactivateReminder(self)
-        return
-    end
-
-    if IsReminderAllowedForLevel() then
-        ActivateReminder(self, showLoadedMessage)
+-- /wwr works on every level and with the reminders off
+local function PrintNextBattle()
+    local waitTime = GetTimeUntilBattle()
+    if waitTime then
+        chat.Print("Next battle for Wintergrasp starts in", FormatTime(waitTime))
     else
-        DeactivateReminder(self)
+        chat.Print("Battle for Wintergrasp is active right now!")
     end
 end
 
--- Enable or disable reminders without reloading the UI
-local function SetAddonEnabled(enabled)
-    local currentlyEnabled = IsAddonEnabled()
-    if currentlyEnabled == enabled then
-        print(FormatMessage(ADDON_PREFIX, string_format("%s is already %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
-        return
-    end
+--------------------------------------------------------------------------------
+-- Settings
+--------------------------------------------------------------------------------
 
-    SetSavedAddonEnabled(enabled)
-    if enabled then
-        RefreshReminderActivation(frame, false)
-        print(FormatMessage(ADDON_PREFIX, ADDON_FULL_NAME .. " enabled."))
-    else
-        DeactivateReminder(frame)
-        print(FormatMessage(ADDON_PREFIX, ADDON_FULL_NAME .. " disabled."))
-    end
-
-    if RefreshInterfaceOptions then
-        RefreshInterfaceOptions()
-    end
-end
-
--- Register required events
-frame:RegisterEvent("ADDON_LOADED")
-frame:RegisterEvent("PLAYER_LEAVING_WORLD")
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-frame:RegisterEvent("PLAYER_LEVEL_UP")
-
--- Event handler
-frame:SetScript("OnEvent", function(self, event, ...)
-    if event == "ADDON_LOADED" and ... == addonName then
-        InitializeSavedData()
-        RefreshReminderActivation(self, true)
-    elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" then
-        RefreshReminderActivation(self, false)
-    elseif event == "PLAYER_LEAVING_WORLD" then
-        -- Clean up timer before logout/reload
-        self:SetScript("OnUpdate", nil)
-        self.timer = 0
-        reminderActive = false
-    end
+local SetEnabled = shared.CreateToggle(chat, FULL_NAME, function() return settings.enabled end, function(enabled)
+    settings.enabled = enabled
+    RefreshActivation(UnitLevel("player"))
 end)
 
--- Print help text listing available slash commands
-local function PrintHelp()
-    print(FormatMessage(ADDON_PREFIX, "Available commands:"))
-    print(string_format("  %s/wwr %s- Print when the next Wintergrasp battle starts|r", COLOR.ORANGE, COLOR.YELLOW))
-    print(string_format("  %s/wwr on %s- Enable Wintergrasp reminders|r", COLOR.ORANGE, COLOR.YELLOW))
-    print(string_format("  %s/wwr off %s- Disable Wintergrasp reminders|r", COLOR.ORANGE, COLOR.YELLOW))
-    print(string_format("  %s/wwr help %s- Show this help|r", COLOR.ORANGE, COLOR.YELLOW))
-end
+local panel = shared.CreateOptionsPanel({
+    frameName = "WWRInterfaceOptionsPanel", label = "WG Reminder", title = "Warmane WG Reminder"
+})
+shared.AddText(panel, "User Settings", 18, -52)
+shared.AddCheckbox(panel, {
+    name = "WWRInterfaceOptionsEnabled", text = "Enable Wintergrasp reminders", x = 14, y = -76,
+    get = function() return settings.enabled end,
+    set = SetEnabled
+})
 
--- Handle the bare /wwr timer check
-local function HandleWhen()
-    local isAvailable, waitTime = QueryWintergraspWaitTime()
-    if not isAvailable then
-        print(FormatErrorMessage(ADDON_PREFIX, "retrieve Wintergrasp timer data"))
-        return
-    end
+shared.RegisterSlashCommand({
+    chat = chat, key = "WWR", command = "/wwr", onToggle = SetEnabled, onBare = PrintNextBattle,
+    help = {
+        { "", "Print when the next Wintergrasp battle starts" },
+        { "on", "Enable Wintergrasp reminders" },
+        { "off", "Disable Wintergrasp reminders" },
+        { "help", "Show this help" }
+    }
+})
 
-    if waitTime then
-        print(FormatMessage(ADDON_PREFIX, "Next battle for Wintergrasp starts in", FormatTime(waitTime)))
-    else
-        -- Blizzard treats a nil or non-positive timer as battle in progress.
-        print(FormatMessage(ADDON_PREFIX, "Battle for Wintergrasp is active right now!"))
-    end
-end
+--------------------------------------------------------------------------------
+-- Events
+--------------------------------------------------------------------------------
 
-local function EnsureWarmaneAddOnsCategory(defaultOpenFunc)
-    local parentPanel = getglobal(PARENT_PANEL_NAME)
-    if not parentPanel then
-        parentPanel = CreateFrame("Frame", PARENT_PANEL_NAME)
-        parentPanel.name = PARENT_CATEGORY_NAME
-
-        local title = parentPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-        title:SetPoint("TOPLEFT", parentPanel, "TOPLEFT", 16, -16)
-        title:SetText(PARENT_CATEGORY_NAME)
-
-        parentPanel:SetScript("OnShow", function(self)
-            if self.warmaneRedirecting or type(self.warmaneOpenDefaultChild) ~= "function" then
-                return
-            end
-
-            self.warmaneRedirecting = true
-            self.warmaneOpenDefaultChild()
-            self.warmaneRedirecting = false
-        end)
-
-        parentPanel:Hide()
-        InterfaceOptions_AddCategory(parentPanel)
-    end
-
-    if type(parentPanel.warmaneOpenDefaultChild) ~= "function" then
-        parentPanel.warmaneOpenDefaultChild = defaultOpenFunc
-    end
-end
-
-RefreshInterfaceOptions = function()
-    if interfaceOptionsCheckbox then
-        interfaceOptionsCheckbox:SetChecked(IsAddonEnabled())
-    end
-end
-
-local function EnableAddon()
-    SetAddonEnabled(true)
-end
-
-local function DisableAddon()
-    SetAddonEnabled(false)
-end
-
--- Define available subcommands
-local SUBCOMMANDS = {
-    ["on"] = { handler = EnableAddon, args = 0 },
-    ["off"] = { handler = DisableAddon, args = 0 },
-    ["help"] = { handler = PrintHelp, args = 0 },
-}
-
--- Register slash command
-SLASH_WWR1 = "/wwr"
-SlashCmdList["WWR"] = function(msg)
-    -- Normalize slash command input before dispatching to subcommands
-    local rawMsg = strtrim(msg or "")
-
-    -- No arguments print the next Wintergrasp battle time
-    if rawMsg == "" then
-        HandleWhen()
-        return
-    end
-
-    -- Split input into subcommand and remaining args
-    local subcommand, args = strsplit(" ", rawMsg, 2)
-    subcommand = subcommand and string_lower(subcommand) or ""
-    args = strtrim(args or "")
-    local command = SUBCOMMANDS[subcommand]
-
-    if not command then
-        print(FormatErrorMessage(ADDON_PREFIX, string_format(
-            "find subcommand '%s'. Use /wwr help to see available commands", subcommand)))
-        return
-    end
-
-    -- Validate argument count
-    if command.args == 0 and args ~= "" then
-        print(FormatErrorMessage(ADDON_PREFIX, string_format(
-            "execute command. Wrong number of arguments for '%s' (expected 0)", subcommand)))
-        return
-    end
-
-    command.handler(args)
-end
-
-local function RegisterInterfaceOptions()
-    local function OpenPanel()
-        if interfaceOptionsPanel and type(InterfaceOptionsFrame_OpenToCategory) == "function" then
-            InterfaceOptionsFrame_OpenToCategory(interfaceOptionsPanel)
+eventFrame:RegisterEvent("ADDON_LOADED")
+eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("PLAYER_LEVEL_UP")
+eventFrame:SetScript("OnEvent", function(_, event, argument)
+    if event == "ADDON_LOADED" and argument == addonName then
+        WarmaneWGReminderSettings = shared.ApplyDefaults(WarmaneWGReminderSettings, DEFAULTS)
+        settings = WarmaneWGReminderSettings
+    elseif event == "PLAYER_LOGIN" then
+        local level = UnitLevel("player")
+        if level >= REQUIRED_LEVEL and settings.enabled then
+            chat.Print(FULL_NAME .. " loaded")
         end
+        RefreshActivation(level)
+    elseif event == "PLAYER_LEVEL_UP" then
+        -- UnitLevel can still return the old level here
+        RefreshActivation(argument)
     end
-
-    EnsureWarmaneAddOnsCategory(OpenPanel)
-
-    interfaceOptionsPanel = CreateFrame("Frame", "WWRInterfaceOptionsPanel")
-    interfaceOptionsPanel.name = "WG Reminder"
-    interfaceOptionsPanel.parent = PARENT_CATEGORY_NAME
-
-    local title = interfaceOptionsPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", interfaceOptionsPanel, "TOPLEFT", 16, -16)
-    title:SetText("Warmane WG Reminder")
-
-    local header = interfaceOptionsPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3")
-    header:SetPoint("TOPLEFT", interfaceOptionsPanel, "TOPLEFT", 18, -52)
-    header:SetText("User Settings")
-
-    interfaceOptionsCheckbox = CreateFrame("CheckButton", "WWRInterfaceOptionsEnabled", interfaceOptionsPanel, "InterfaceOptionsCheckButtonTemplate")
-    interfaceOptionsCheckbox:SetPoint("TOPLEFT", interfaceOptionsPanel, "TOPLEFT", 14, -76)
-    getglobal(interfaceOptionsCheckbox:GetName() .. "Text"):SetText("Enable Wintergrasp reminders")
-    interfaceOptionsCheckbox:SetScript("OnClick", function(self)
-        SetAddonEnabled(self:GetChecked() and true or false)
-    end)
-
-    interfaceOptionsPanel:SetScript("OnShow", RefreshInterfaceOptions)
-    interfaceOptionsPanel.refresh = RefreshInterfaceOptions
-    interfaceOptionsPanel:Hide()
-    InterfaceOptions_AddCategory(interfaceOptionsPanel)
-end
-
-RegisterInterfaceOptions()
+end)

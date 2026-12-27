@@ -1,295 +1,96 @@
 local addonName, addon = ...
 
--- Cache frequently used functions
-local print = print
-local pcall = pcall
-local type = type
-
--- Import local modules from addon namespace
-local common = addon.common
-local utils = addon.utils
-local ui = addon.ui or {}
-local uiSpecialFrames = addon.uiSpecialFrames
+local shared = addon.shared
 local runTracker = addon.runTracker
-local slashCommands = addon.slashCommands
+local ui = addon.ui
 
--- Keep references to modular UI controllers
-local statsTableUI = nil
-local configFrameUI = nil
-local exportDialogUI = nil
-local interfaceOptionsUI = nil
+local FULL_NAME = "WarmaneInstanceTracker"
 
-local ADDON_FULL_NAME = "WarmaneInstanceTracker"
+local EVENTS = {
+    "ADDON_LOADED",
+    "ZONE_CHANGED_NEW_AREA",
+    "PLAYER_ENTERING_WORLD",
+    "PLAYER_LOGOUT",
+    "PLAYER_XP_UPDATE",
+    "PLAYER_LEVEL_UP",
+    "COMBAT_LOG_EVENT_UNFILTERED",
+    "PLAYER_DEAD",
+    "PLAYER_ALIVE",
+    "PLAYER_UNGHOST",
+    "PARTY_MEMBERS_CHANGED",
+    "UNIT_AURA",
+    "CHAT_MSG_SYSTEM",
+    "LFG_PROPOSAL_SHOW",
+    "LFG_PROPOSAL_UPDATE",
+    "LFG_PROPOSAL_FAILED",
+    "LFG_COMPLETION_REWARD"
+}
 
--- Forward declare helpers used across UI callbacks
-local ToggleConfigFrame
-local ToggleStatsTable
-local OpenStatsTable
-local ExportStatsTable
-local OpenInterfaceOptions
-local RefreshConfigCheckboxes
-local RefreshStatsTableIfOpen
-local UpdateSpecialFrameEscOrder
-local SetInstanceTrackingWithMessage
-local SetPartyMessageEnabled
-local SetDebugPrintingEnabled
-local SetDebugLoggingEnabled
+local chat = shared.CreateChat("WIT")
+local eventFrame = CreateFrame("Frame")
 
--- Keep Esc behavior classic by delegating ordering to the dedicated UI module
-UpdateSpecialFrameEscOrder = function()
-    if not uiSpecialFrames or type(uiSpecialFrames.UpdateEscOrder) ~= "function" then
-        return
-    end
+--------------------------------------------------------------------------------
+-- Windows
+--------------------------------------------------------------------------------
 
-    local statsShown = statsTableUI and statsTableUI.IsShown and statsTableUI.IsShown() or false
-    local configShown = configFrameUI and configFrameUI.IsShown and configFrameUI.IsShown() or false
-    local exportShown = exportDialogUI and exportDialogUI.IsShown and exportDialogUI.IsShown() or false
-    uiSpecialFrames.UpdateEscOrder(statsShown, configShown, exportShown)
+local statsTable, exportDialog, optionsPanel
+
+-- Esc closes the export dialog before the stats table
+local function UpdateEscOrder()
+    addon.uiSpecialFrames.UpdateEscOrder(statsTable.IsShown(), exportDialog.IsShown())
 end
 
--- Toggle instance tracking and print the same messages used by /wit on and /wit off
-SetInstanceTrackingWithMessage = function(enabled)
-    local currentlyEnabled = type(runTracker.IsInstanceTrackingEnabled) == "function" and runTracker.IsInstanceTrackingEnabled()
-    if currentlyEnabled == enabled then
-        print(common.Message("WIT", ADDON_FULL_NAME .. " is already " .. (enabled and "enabled" or "disabled") .. "."))
-        return
-    end
+exportDialog = ui.CreateExportDialog({ onVisibilityChanged = UpdateEscOrder })
+statsTable = ui.CreateStatsTable({
+    toggleConfig = function() optionsPanel.Open() end,
+    onExport = function(csvText) exportDialog.Show(csvText) end,
+    onVisibilityChanged = UpdateEscOrder
+})
 
-    runTracker.SetInstanceTrackingEnabled(enabled)
-    print(common.Message("WIT", ADDON_FULL_NAME .. " " .. (enabled and "enabled" or "disabled") .. "."))
-end
+local SetInstanceTracking = shared.CreateToggle(
+    chat, FULL_NAME, runTracker.IsInstanceTrackingEnabled, runTracker.SetInstanceTrackingEnabled)
 
--- Toggle party completion messages silently from the settings UI
-SetPartyMessageEnabled = function(enabled)
-    if type(runTracker.IsPartyMessageEnabled) == "function" and runTracker.IsPartyMessageEnabled() == enabled then
-        return
-    end
-
-    runTracker.SetPartyMessageEnabled(enabled)
-end
-
--- Toggle boss/combat debug printing silently from the settings UI
-SetDebugPrintingEnabled = function(enabled)
-    if type(runTracker.IsDebugPrintingEnabled) == "function" and runTracker.IsDebugPrintingEnabled() == enabled then
-        return
-    end
-
-    runTracker.SetDebugPrintingEnabled(enabled)
-end
-
--- Toggle persisted debug logging silently from the settings UI
-SetDebugLoggingEnabled = function(enabled)
-    if type(runTracker.IsDebugLoggingEnabled) == "function" and runTracker.IsDebugLoggingEnabled() == enabled then
-        return
-    end
-
-    runTracker.SetDebugLoggingEnabled(enabled)
-end
-
--- Build UI controllers once and inject callbacks back into tracker logic
-local function EnsureUIControllers()
-    if not configFrameUI and type(ui.CreateConfigFrame) == "function" then
-        configFrameUI = ui.CreateConfigFrame({
-            getState = function()
-                return runTracker.GetSettingsState()
-            end,
-            onSetInstanceTracking = SetInstanceTrackingWithMessage,
-            onSetPartyMessage = SetPartyMessageEnabled,
-            onSetDebugPrinting = SetDebugPrintingEnabled,
-            onSetDebugLogging = SetDebugLoggingEnabled,
-            onVisibilityChanged = UpdateSpecialFrameEscOrder
-        })
-    end
-
-    if not exportDialogUI and type(ui.CreateExportDialog) == "function" then
-        exportDialogUI = ui.CreateExportDialog({
-            onVisibilityChanged = UpdateSpecialFrameEscOrder
-        })
-    end
-
-    if not statsTableUI and type(ui.CreateStatsTable) == "function" then
-        statsTableUI = ui.CreateStatsTable({
-            toggleConfig = function()
-                if OpenInterfaceOptions then
-                    OpenInterfaceOptions()
-                end
-            end,
-            onExport = function(csvText)
-                EnsureUIControllers()
-                if exportDialogUI and exportDialogUI.Show then
-                    exportDialogUI.Show(csvText)
-                end
-            end,
-            onVisibilityChanged = UpdateSpecialFrameEscOrder
-        })
-    end
-
-    if not interfaceOptionsUI and type(ui.CreateInterfaceOptions) == "function" then
-        interfaceOptionsUI = ui.CreateInterfaceOptions({
-            getState = function()
-                return runTracker.GetSettingsState()
-            end,
-            getRunControlState = function()
-                return runTracker.GetRunControlState()
-            end,
-            openStatsTable = OpenStatsTable,
-            exportStatsTable = ExportStatsTable,
-            printStatus = function()
-                runTracker.PrintStatus()
-            end,
-            startRun = function()
-                runTracker.StartManual()
-            end,
-            endRun = function()
-                runTracker.EndManual(false)
-            end,
-            pauseRun = function()
-                runTracker.PauseManual()
-            end,
-            continueRun = function()
-                runTracker.ContinueManual()
-            end,
-            resetRun = function()
-                runTracker.ResetManual()
-            end,
-            onSetInstanceTracking = SetInstanceTrackingWithMessage,
-            onSetPartyMessage = SetPartyMessageEnabled,
-            onSetDebugPrinting = SetDebugPrintingEnabled,
-            onSetDebugLogging = SetDebugLoggingEnabled,
-            onSetStatsCharacterFilterMode = function(mode)
-                runTracker.SetStatsCharacterFilterMode(mode)
-            end,
-            onSetStatsLevelRange = function(levelRange)
-                runTracker.SetStatsLevelRange(levelRange)
-            end,
-            onSetStatsTableScale = function(scalePercent)
-                runTracker.SetStatsTableScale(scalePercent)
-            end
-        })
-    end
-end
-
--- Sync config checkboxes with current persisted settings
-RefreshConfigCheckboxes = function()
-    if configFrameUI and configFrameUI.RefreshCheckboxes then
-        configFrameUI.RefreshCheckboxes()
-    end
-
-    if interfaceOptionsUI and interfaceOptionsUI.RefreshCheckboxes then
-        interfaceOptionsUI.RefreshCheckboxes()
-    end
-end
-
--- Refresh stats table when visible so completion/debug writes reflect immediately
-RefreshStatsTableIfOpen = function()
-    if not statsTableUI or not statsTableUI.IsShown or not statsTableUI.Refresh then
-        return
-    end
-    if statsTableUI.IsShown() then
-        statsTableUI.Refresh()
-    end
-end
-
--- Toggle settings window visibility
-ToggleConfigFrame = function()
-    EnsureUIControllers()
-    if configFrameUI and configFrameUI.Toggle then
-        configFrameUI.Toggle()
-    end
-end
-
--- Open the run statistics table
-OpenStatsTable = function()
-    EnsureUIControllers()
-    if statsTableUI and statsTableUI.Show then
-        statsTableUI.Show()
-    end
-end
-
--- Toggle table window visibility for slash command usage
-ToggleStatsTable = function()
-    EnsureUIControllers()
-    if statsTableUI and statsTableUI.Toggle then
-        statsTableUI.Toggle()
-    end
-end
-
--- Export run statistics using the same path as the table Export button
-ExportStatsTable = function()
-    EnsureUIControllers()
-    if statsTableUI and statsTableUI.Export then
-        statsTableUI.Export()
-    end
-end
-
--- Open WIT inside the Blizzard Interface Options AddOns tab
-OpenInterfaceOptions = function()
-    EnsureUIControllers()
-    if interfaceOptionsUI and interfaceOptionsUI.Open then
-        interfaceOptionsUI.Open()
-    end
-end
-
--- Main frame for event handling
-local WIT = CreateFrame("Frame")
+--------------------------------------------------------------------------------
+-- Setup
+--------------------------------------------------------------------------------
 
 runTracker.SetCallbacks({
-    refreshStatsTable = RefreshStatsTableIfOpen,
-    refreshConfigCheckboxes = RefreshConfigCheckboxes,
-    setAutoStartUpdateEnabled = function(enabled)
-        if enabled then
-            WIT:SetScript("OnUpdate", function(self, elapsed)
-                runTracker.HandleUpdate()
-            end)
-        else
-            WIT:SetScript("OnUpdate", nil)
+    refreshStatsTable = function()
+        if statsTable.IsShown() then
+            statsTable.Refresh()
         end
-    end
-})
-
-slashCommands.Register({
-    toggleConfig = OpenInterfaceOptions,
-    toggleStatsTable = ToggleStatsTable,
-    enableAddon = function()
-        SetInstanceTrackingWithMessage(true)
     end,
-    disableAddon = function()
-        SetInstanceTrackingWithMessage(false)
+    -- OnUpdate runs only while a start or a completion is scheduled
+    setAutoStartUpdateEnabled = function(enabled)
+        eventFrame:SetScript("OnUpdate", enabled and runTracker.HandleUpdate or nil)
     end
 })
 
--- Register events needed for tracking
-WIT:RegisterEvent("ADDON_LOADED")
-WIT:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-WIT:RegisterEvent("PLAYER_ENTERING_WORLD")
-WIT:RegisterEvent("PLAYER_LOGOUT")
-WIT:RegisterEvent("PLAYER_XP_UPDATE")
-WIT:RegisterEvent("PLAYER_LEVEL_UP")
-WIT:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
-WIT:RegisterEvent("PLAYER_DEAD")
-WIT:RegisterEvent("PLAYER_ALIVE")
-WIT:RegisterEvent("PLAYER_UNGHOST")
-WIT:RegisterEvent("PARTY_MEMBERS_CHANGED")
-WIT:RegisterEvent("UNIT_AURA")
-WIT:RegisterEvent("CHAT_MSG_SYSTEM")
-WIT:RegisterEvent("LFG_PROPOSAL_SHOW")
-WIT:RegisterEvent("LFG_PROPOSAL_UPDATE")
-WIT:RegisterEvent("LFG_COMPLETION_REWARD")
+shared.RegisterSlashCommand({
+    chat = chat, key = "WIT", command = "/wit", onToggle = SetInstanceTracking, onBare = statsTable.Toggle,
+    help = {
+        { "", "Open or close the stats table" },
+        { "on", "Enable instance tracking" },
+        { "off", "Disable instance tracking" },
+        { "help", "Show this help" }
+    }
+})
 
--- Main event handler
-WIT:SetScript("OnEvent", function(self, event, ...)
-    if event == "ADDON_LOADED" and ... == addonName then
-        local success = pcall(utils.InitializeSavedData)
-        if not success then
-            print(common.ErrorMessage("WIT", "initialize saved data"))
-            return
-        end
+for _, event in ipairs(EVENTS) do
+    eventFrame:RegisterEvent(event)
+end
 
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+    if event ~= "ADDON_LOADED" then
+        runTracker.HandleEvent(event, ...)
+    elseif ... == addonName then
+        addon.utils.InitializeSavedData()
         runTracker.LoadSettingsFromSavedData()
-        EnsureUIControllers()
-        print(common.Message("WIT", "WarmaneInstanceTracker loaded"))
-        return
+        optionsPanel = ui.CreateInterfaceOptions({
+            openStatsTable = statsTable.Show,
+            exportStatsTable = statsTable.Export,
+            setInstanceTracking = SetInstanceTracking
+        })
+        chat.Print(FULL_NAME .. " loaded")
     end
-
-    runTracker.HandleEvent(event, ...)
 end)

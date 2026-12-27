@@ -1,20 +1,22 @@
 ## Interface: 30300
 ## Title: |cFFFF8000Warmane|r Instance Tracker
-## Notes: Tracks instance run times, mobs killed and XP gains.
-## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 4.0
-## SavedVariables: InstancesData, SettingsData, DebugData
+## Notes: Tracks your dungeon runs: times, levels gained and XP, with a table of all characters.
+## Author: Matej Kadlec (Jim Morioriarty)
+## Version: 4.1
+## SavedVariables: WarmaneInstanceTrackerRuns, WarmaneInstanceTrackerSettings, WarmaneInstanceTrackerDebug, InstancesData, SettingsData, DebugData
+## X-License: MIT
+## X-Repository: https://github.com/matejkadlec/warmane-addons
 
+Shared.lua
+vars\Constants.lua
 utils\CommonUtils.lua
 utils\AddonFormat.lua
 utils\BossData.lua
 utils\Utils.lua
-vars\Constants.lua
 ui\ExportDialog.lua
 ui\SpecialFrames.lua
-ui\ConfigFrame.lua
 ui\StatsTable.lua
 ui\InterfaceOptions.lua
+core\InstanceNames.lua
 core\RunTracker.lua
-core\SlashCommands.lua
 WarmaneInstanceTracker.lua

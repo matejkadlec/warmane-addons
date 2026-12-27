@@ -1,4 +1,4 @@
-local addonName, addon = ...
+local _, addon = ...
 
 -- Cache frequently used functions
 local time = time
@@ -10,13 +10,11 @@ local pairs = pairs
 local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
+local bit_band = bit.band
 local string_format = string.format
 local string_gsub = string.gsub
-local string_lower = string.lower
 local string_match = string.match
 local string_sub = string.sub
-local strtrim = strtrim
-local UnitGUID = UnitGUID
 local UnitName = UnitName
 local GetTime = GetTime
 local SendChatMessage = SendChatMessage
@@ -28,12 +26,10 @@ local common = addon.common
 local safe = addon.safe
 local utils = addon.utils
 local format = addon.format
-local vars = addon.vars or {}
+local vars = addon.vars
+local instanceNames = addon.instanceNames
 local DUNGEON_FINAL_BOSSES = addon.DUNGEON_FINAL_BOSSES
-local DUNGEON_DEBUG_BOSSES = addon.DUNGEON_DEBUG_BOSSES or {}
-local DUNGEON_BASE_INSTANCE_NAMES = addon.DUNGEON_BASE_INSTANCE_NAMES or {}
-local DUNGEON_INSTANCE_NAME_ALIASES = addon.DUNGEON_INSTANCE_NAME_ALIASES or {}
-local DUNGEON_COMPLETION_REQUIREMENTS = addon.DUNGEON_COMPLETION_REQUIREMENTS or {}
+local DUNGEON_DEBUG_BOSSES = addon.DUNGEON_DEBUG_BOSSES
 
 local COLOR = {
     ORANGE = "|cFFFF8000",
@@ -46,10 +42,10 @@ local STATE_PAUSED = "paused"
 local STATE_IGNORED_IN_PROGRESS = "ignored-in-progress"
 local RECENT_GROUP_REASON_WINDOW = 5
 local RECENT_LFG_INSTANCE_WINDOW = 300
-local KILL_XP_MATCH_WINDOW = vars.KILL_XP_MATCH_WINDOW or 3
-local AUTO_START_DELAY = vars.AUTO_START_DELAY or 1
-local COMPLETION_XP_SETTLE_DELAY = vars.COMPLETION_XP_SETTLE_DELAY or 1
-local ACTIVE_RUN_RESTORE_WINDOW = vars.ACTIVE_RUN_RESTORE_WINDOW or 1800
+local KILL_XP_MATCH_WINDOW = vars.KILL_XP_MATCH_WINDOW
+local AUTO_START_DELAY = vars.AUTO_START_DELAY
+local COMPLETION_XP_SETTLE_DELAY = vars.COMPLETION_XP_SETTLE_DELAY
+local ACTIVE_RUN_RESTORE_WINDOW = vars.ACTIVE_RUN_RESTORE_WINDOW
 local COMPLETION_DEATH_DEDUPE_WINDOW = 2
 local MAX_PLAYER_LEVEL_FALLBACK = 80
 
@@ -73,10 +69,12 @@ local pendingKillCount = 0
 local lastKillEventAt = 0
 local completionKillCounts = {}
 local completionDeathGUIDs = {}
+local countedDeathGUIDs = {}
 local runHadGroup = false
 local ignoredInstanceName = ""
 local ignoredMessagePrinted = false
 local pendingInProgressName = nil
+local pendingInProgressAt = 0
 local pendingStartInstanceName = nil
 local pendingStartAt = 0
 local pendingStartWallTime = 0
@@ -87,7 +85,6 @@ local recentGroupLossReason = nil
 local recentGroupLossAt = 0
 local recentLFGInstanceName = nil
 local recentLFGInstanceAt = 0
-local normalizedInstanceNameAliases = nil
 local instanceTrackingEnabled = true
 local partyMessageEnabled = true
 local debugMode = false
@@ -102,9 +99,7 @@ local TryRestoreActiveRun
 
 -- Ask the bootstrap frame to enable or disable scheduled tracker updates
 local function SetAutoStartUpdateEnabled(enabled)
-    if type(callbacks.setAutoStartUpdateEnabled) == "function" then
-        callbacks.setAutoStartUpdateEnabled(enabled and true or false)
-    end
+    callbacks.setAutoStartUpdateEnabled(enabled)
 end
 
 -- Return whether a delayed automatic start is waiting for an OnUpdate tick
@@ -134,7 +129,7 @@ local function IsCurrentRunXPEligible(currentLevel, runXP)
         return true
     end
 
-    if type(safe.IsXPUserDisabled) == "function" and safe.IsXPUserDisabled() then
+    if safe.IsXPUserDisabled() then
         return false
     end
 
@@ -263,131 +258,9 @@ local function DebugMessage(label, value)
     print(common.Message("WIT", "Debug - " .. label, value, true))
 end
 
--- Normalize one instance name so final-boss mapping survives format differences
-local function NormalizeInstanceName(rawName)
-    if type(rawName) ~= "string" then
-        return nil
-    end
-
-    local normalized = strtrim(rawName)
-    if normalized == "" then
-        return nil
-    end
-
-    normalized = string_lower(normalized)
-    normalized = string_gsub(normalized, "%s*%(%d+%)%s*$", "")
-    normalized = string_gsub(normalized, "[^%w%s]", " ")
-    normalized = string_gsub(normalized, "%s+", " ")
-    normalized = strtrim(normalized)
-
-    if normalized == "" then
-        return nil
-    end
-
-    return normalized
-end
-
--- Cache normalized alias keys so punctuation or case differences still resolve
-local function GetNormalizedInstanceNameAliases()
-    if type(normalizedInstanceNameAliases) == "table" then
-        return normalizedInstanceNameAliases
-    end
-
-    normalizedInstanceNameAliases = {}
-    for aliasName, canonicalName in pairs(DUNGEON_INSTANCE_NAME_ALIASES) do
-        local normalizedAlias = NormalizeInstanceName(aliasName)
-        if normalizedAlias then
-            normalizedInstanceNameAliases[normalizedAlias] = canonicalName
-        end
-    end
-
-    return normalizedInstanceNameAliases
-end
-
--- Resolve known legacy or client zone names to the AddOn's saved display name
-local function GetCanonicalInstanceName(rawName)
-    if type(rawName) ~= "string" then
-        return rawName
-    end
-
-    local canonicalName = DUNGEON_INSTANCE_NAME_ALIASES[rawName]
-    if canonicalName then
-        return canonicalName
-    end
-
-    local normalizedName = NormalizeInstanceName(rawName)
-    local normalizedAliases = GetNormalizedInstanceNameAliases()
-
-    return normalizedAliases[normalizedName] or rawName
-end
-
--- Use parent instance names for wing matching when the client reports only a base zone
-local function GetComparableInstanceName(rawName)
-    if type(rawName) ~= "string" then
-        return rawName
-    end
-
-    return DUNGEON_BASE_INSTANCE_NAMES[rawName] or GetCanonicalInstanceName(rawName)
-end
-
--- Compare two instance names after normalization to avoid strict-text mismatches
-local function AreInstanceNamesEquivalent(leftName, rightName)
-    local canonicalLeft = GetCanonicalInstanceName(leftName)
-    local canonicalRight = GetCanonicalInstanceName(rightName)
-    local normalizedLeft = NormalizeInstanceName(canonicalLeft)
-    local normalizedRight = NormalizeInstanceName(canonicalRight)
-
-    if not normalizedLeft or not normalizedRight then
-        return false
-    end
-
-    if normalizedLeft == normalizedRight then
-        return true
-    end
-
-    local leftBaseName = type(canonicalLeft) == "string" and DUNGEON_BASE_INSTANCE_NAMES[canonicalLeft] or nil
-    local rightBaseName = type(canonicalRight) == "string" and DUNGEON_BASE_INSTANCE_NAMES[canonicalRight] or nil
-
-    -- Different known wings should not complete each other just because they share a parent zone.
-    if leftBaseName and rightBaseName then
-        return false
-    end
-
-    if leftBaseName and NormalizeInstanceName(leftBaseName) == normalizedRight then
-        return true
-    end
-
-    if rightBaseName and normalizedLeft == NormalizeInstanceName(rightBaseName) then
-        return true
-    end
-
-    return false
-end
-
--- Resolve special completion requirements for the current instance display name
-local function GetCompletionRequirements(rawInstanceName)
-    if type(DUNGEON_COMPLETION_REQUIREMENTS) ~= "table" then
-        return nil
-    end
-
-    local canonicalInstanceName = GetCanonicalInstanceName(rawInstanceName)
-    local directRequirements = DUNGEON_COMPLETION_REQUIREMENTS[canonicalInstanceName]
-    if type(directRequirements) == "table" then
-        return directRequirements
-    end
-
-    for requiredInstanceName, requirements in pairs(DUNGEON_COMPLETION_REQUIREMENTS) do
-        if type(requirements) == "table" and AreInstanceNamesEquivalent(requiredInstanceName, canonicalInstanceName) then
-            return requirements
-        end
-    end
-
-    return nil
-end
-
 -- Return whether all required death counts for a scripted final encounter are met
 local function AreCompletionRequirementsMet(rawInstanceName)
-    local requirements = GetCompletionRequirements(rawInstanceName)
+    local requirements = instanceNames.GetCompletionRequirements(rawInstanceName)
     if type(requirements) ~= "table" then
         return true
     end
@@ -401,6 +274,24 @@ local function AreCompletionRequirementsMet(rawInstanceName)
     end
 
     return true
+end
+
+-- Count one dead enemy for the XP per mob. The combat log reports the same death as PARTY_KILL and as UNIT_DIED,
+-- and it also reports dead players, pets and friendly NPCs.
+local function RecordMobKill(dstGUID, dstFlags, eventTime)
+    if type(dstGUID) ~= "string" or type(dstFlags) ~= "number" or countedDeathGUIDs[dstGUID] then
+        return
+    end
+
+    local isNPC = bit_band(dstFlags, COMBATLOG_OBJECT_TYPE_MASK) == COMBATLOG_OBJECT_TYPE_NPC
+    local isFriendly = bit_band(dstFlags, COMBATLOG_OBJECT_REACTION_MASK) == COMBATLOG_OBJECT_REACTION_FRIENDLY
+    if not isNPC or isFriendly then
+        return
+    end
+
+    countedDeathGUIDs[dstGUID] = true
+    pendingKillCount = pendingKillCount + 1
+    lastKillEventAt = eventTime
 end
 
 -- Count one completion-relevant death while ignoring duplicate combat-log subevents
@@ -422,12 +313,12 @@ local function RecordCompletionKill(npcId, dstGUID, eventTime)
 end
 
 -- Remember the exact LFG proposal name so winged dungeons are tracked precisely
-local function SetRecentLFGInstanceName(instanceName)
-    if type(instanceName) ~= "string" or instanceName == "" then
+local function SetRecentLFGInstanceName(name)
+    if type(name) ~= "string" or name == "" then
         return
     end
 
-    recentLFGInstanceName = instanceName
+    recentLFGInstanceName = name
     recentLFGInstanceAt = GetTime()
 end
 
@@ -460,7 +351,7 @@ local function ResolveRecentLFGInstanceName(resolvedInstanceName)
         return resolvedInstanceName
     end
 
-    if AreInstanceNamesEquivalent(resolvedInstanceName, recentLFGInstanceName) then
+    if instanceNames.AreEquivalent(resolvedInstanceName, recentLFGInstanceName) then
         return recentLFGInstanceName
     end
 
@@ -527,9 +418,7 @@ end
 
 -- Clear the saved active run snapshot once it is no longer resumable
 ClearPersistedActiveRun = function()
-    if type(utils.ClearActiveRun) == "function" then
-        utils.ClearActiveRun()
-    end
+    utils.ClearActiveRun()
 end
 
 -- Capture current XP baseline for incremental XP tracking
@@ -562,6 +451,7 @@ local function ResetInstanceTrackingState()
     lastKillEventAt = 0
     completionKillCounts = {}
     completionDeathGUIDs = {}
+    countedDeathGUIDs = {}
     runHadGroup = false
     ClearRecentLFGInstanceName()
     ClearPendingCompletion()
@@ -581,16 +471,7 @@ end
 
 -- Refresh the saved UI table when a run is saved
 local function RefreshStatsTableIfOpen()
-    if type(callbacks.refreshStatsTable) == "function" then
-        callbacks.refreshStatsTable()
-    end
-end
-
--- Refresh the config UI after slash command setting changes
-local function RefreshConfigCheckboxes()
-    if type(callbacks.refreshConfigCheckboxes) == "function" then
-        callbacks.refreshConfigCheckboxes()
-    end
+    callbacks.refreshStatsTable()
 end
 
 -- Format a chat line with one highlighted instance name
@@ -619,7 +500,8 @@ local function AbortCurrentRun(reason)
     elseif reason == "disabled" then
         print(common.Message("WIT", "Instance tracking was disabled. This run will not count towards statistics."))
     elseif reason == "switched" then
-        print(common.Message("WIT", "You entered a different instance before completion. The previous run will not count towards statistics."))
+        print(common.Message("WIT",
+            "You entered a different instance before completion. The previous run will not count towards statistics."))
     else
         print(common.Message("WIT", "Your instance group ended before completion. This run will not count towards statistics."))
     end
@@ -650,6 +532,7 @@ local function StartInstanceTracking(resolvedInstanceName, source, startedAt)
     lastKillEventAt = 0
     completionKillCounts = {}
     completionDeathGUIDs = {}
+    countedDeathGUIDs = {}
     isCorpseRunning = false
     isInsideTrackedInstance = true
     runHadGroup = HasActiveInstanceGroup()
@@ -667,6 +550,20 @@ local function StartInstanceTracking(resolvedInstanceName, source, startedAt)
     print(format.EnteringMessage(instanceName, timeMsg))
 end
 
+-- Forget the in-progress mark of the last Dungeon Finder proposal
+local function ClearPendingInProgress()
+    pendingInProgressName = nil
+    pendingInProgressAt = 0
+end
+
+-- Return whether the last accepted proposal was a dungeon somebody else had already started
+local function IsPendingInProgress()
+    if pendingInProgressName and (GetTime() - pendingInProgressAt) > RECENT_LFG_INSTANCE_WINDOW then
+        ClearPendingInProgress()
+    end
+    return pendingInProgressName ~= nil
+end
+
 -- Print in-progress message once and ignore the current run
 local function MarkIgnoredInProgress(resolvedInstanceName)
     ClearPendingStart()
@@ -681,7 +578,7 @@ local function MarkIgnoredInProgress(resolvedInstanceName)
 
     state = STATE_IGNORED_IN_PROGRESS
     ignoredInstanceName = resolvedInstanceName
-    pendingInProgressName = nil
+    ClearPendingInProgress()
     ClearPersistedActiveRun()
 
     if not ignoredMessagePrinted then
@@ -796,32 +693,38 @@ PersistActiveRun = function(updateXP)
         return
     end
 
-    if type(utils.SaveActiveRun) == "function" then
-        utils.SaveActiveRun({
-            character = currentCharacter,
-            instanceName = instanceName,
-            state = state,
-            startTime = startTime,
-            pausedDuration = pausedDuration,
-            pauseStartedAt = pauseStartedAt,
-            xpGained = xpGained,
-            levelsGained = RoundLevelProgress(levelProgressGained),
-            levels = CopyLevelXPByLevel(),
-            initialLevel = initialLevel,
-            xpCheckpoint = xpCheckpoint,
-            xpCheckpointMax = xpCheckpointMax,
-            levelCheckpoint = levelCheckpoint,
-            mobsKilled = mobsKilled,
-            completionKills = CopyCompletionKillCounts(),
-            runHadGroup = runHadGroup,
-            savedAt = time()
-        })
+    utils.SaveActiveRun({
+        character = currentCharacter,
+        instanceName = instanceName,
+        state = state,
+        startTime = startTime,
+        pausedDuration = pausedDuration,
+        pauseStartedAt = pauseStartedAt,
+        xpGained = xpGained,
+        levelsGained = RoundLevelProgress(levelProgressGained),
+        levels = CopyLevelXPByLevel(),
+        initialLevel = initialLevel,
+        xpCheckpoint = xpCheckpoint,
+        xpCheckpointMax = xpCheckpointMax,
+        levelCheckpoint = levelCheckpoint,
+        mobsKilled = mobsKilled,
+        completionKills = CopyCompletionKillCounts(),
+        runHadGroup = runHadGroup,
+        savedAt = time()
+    })
+end
+
+-- A number from the saved snapshot, nil when it is missing or below the minimum
+local function GetSnapshotNumber(value, minimum)
+    if type(value) == "number" and value >= minimum then
+        return value
     end
+    return nil
 end
 
 -- Restore an active run snapshot when a /reload returns to the same instance
 TryRestoreActiveRun = function()
-    if HasTrackedRun() or not instanceTrackingEnabled or type(utils.GetActiveRun) ~= "function" then
+    if HasTrackedRun() or not instanceTrackingEnabled then
         return false
     end
 
@@ -851,7 +754,7 @@ TryRestoreActiveRun = function()
         return false
     end
 
-    if not isPartyInstance or not AreInstanceNamesEquivalent(snapshot.instanceName, resolvedInstanceName) then
+    if not isPartyInstance or not instanceNames.AreEquivalent(snapshot.instanceName, resolvedInstanceName) then
         ClearPersistedActiveRun()
         return false
     end
@@ -860,24 +763,25 @@ TryRestoreActiveRun = function()
     ClearPendingCompletion()
     state = snapshot.state == STATE_PAUSED and STATE_PAUSED or STATE_ACTIVE
     instanceName = snapshot.instanceName
-    startTime = type(snapshot.startTime) == "number" and snapshot.startTime > 0 and snapshot.startTime or time()
-    pausedDuration = type(snapshot.pausedDuration) == "number" and snapshot.pausedDuration >= 0 and snapshot.pausedDuration or 0
-    pauseStartedAt = type(snapshot.pauseStartedAt) == "number" and snapshot.pauseStartedAt > 0 and snapshot.pauseStartedAt or 0
-    xpGained = type(snapshot.xpGained) == "number" and snapshot.xpGained >= 0 and snapshot.xpGained or 0
-    levelProgressGained = type(snapshot.levelsGained) == "number" and snapshot.levelsGained >= 0 and snapshot.levelsGained or 0
+    startTime = GetSnapshotNumber(snapshot.startTime, 1) or time()
+    pausedDuration = GetSnapshotNumber(snapshot.pausedDuration, 0) or 0
+    pauseStartedAt = GetSnapshotNumber(snapshot.pauseStartedAt, 0) or 0
+    xpGained = GetSnapshotNumber(snapshot.xpGained, 0) or 0
+    levelProgressGained = GetSnapshotNumber(snapshot.levelsGained, 0) or 0
     RestoreLevelXPByLevel(snapshot.levels)
-    initialLevel = type(snapshot.initialLevel) == "number" and snapshot.initialLevel > 0 and snapshot.initialLevel or safe.UnitLevel("player") or 1
-    xpCheckpoint = type(snapshot.xpCheckpoint) == "number" and snapshot.xpCheckpoint >= 0 and snapshot.xpCheckpoint or safe.UnitXP("player") or 0
-    xpCheckpointMax = type(snapshot.xpCheckpointMax) == "number" and snapshot.xpCheckpointMax > 0 and snapshot.xpCheckpointMax or safe.UnitXPMax("player") or 1
-    levelCheckpoint = type(snapshot.levelCheckpoint) == "number" and snapshot.levelCheckpoint > 0 and snapshot.levelCheckpoint or safe.UnitLevel("player") or 1
+    initialLevel = GetSnapshotNumber(snapshot.initialLevel, 1) or safe.UnitLevel("player")
+    xpCheckpoint = GetSnapshotNumber(snapshot.xpCheckpoint, 0) or safe.UnitXP("player") or 0
+    xpCheckpointMax = GetSnapshotNumber(snapshot.xpCheckpointMax, 1) or safe.UnitXPMax("player")
+    levelCheckpoint = GetSnapshotNumber(snapshot.levelCheckpoint, 1) or safe.UnitLevel("player")
     CaptureLevelXP(levelCheckpoint, xpCheckpointMax)
-    mobsKilled = type(snapshot.mobsKilled) == "number" and snapshot.mobsKilled >= 0 and snapshot.mobsKilled or 0
+    mobsKilled = GetSnapshotNumber(snapshot.mobsKilled, 0) or 0
     RestoreCompletionKillCounts(snapshot.completionKills)
     isCorpseRunning = false
     isInsideTrackedInstance = true
     pendingKillCount = 0
     lastKillEventAt = 0
     completionDeathGUIDs = {}
+    countedDeathGUIDs = {}
     runHadGroup = snapshot.runHadGroup == true or HasActiveInstanceGroup()
     ClearRecentLFGInstanceName()
 
@@ -925,11 +829,6 @@ local function ScheduleInstanceCompletion(saveRun, sendPartySummary)
     pendingCompletionSendPartySummary = sendPartySummary == true
     pendingCompletionAt = GetTime()
     RefreshScheduledUpdateEnabled()
-end
-
--- Return number of persisted death log entries
-local function GetDebugDeathLogCount()
-    return utils.GetDebugDeathLogCount()
 end
 
 -- Persist one death event for offline inspection in SavedVariables
@@ -1008,45 +907,6 @@ local function SendPartyCompletionSummary(message)
         print(common.ErrorMessage("WIT", "send party completion summary"))
         DebugMessage("party-summary-error", tostring(errorMessage))
     end
-end
-
--- Format numbers with comma as thousand separator for debug output
-local function FormatNumberWithCommas(number)
-    if type(number) ~= "number" then
-        return "0"
-    end
-
-    local rounded = math_floor(number + 0.5)
-    local sign = ""
-
-    if rounded < 0 then
-        sign = "-"
-        rounded = -rounded
-    end
-
-    local formatted = tostring(rounded)
-    while true do
-        local nextFormatted, replacements = string_gsub(formatted, "^(%d+)(%d%d%d)", "%1,%2")
-        formatted = nextFormatted
-        if replacements == 0 then
-            break
-        end
-    end
-
-    return sign .. formatted
-end
-
--- Format seconds into HH:MM:SS for debug and status output
-local function FormatTableTime(seconds)
-    if type(seconds) ~= "number" or seconds < 0 then
-        return "0:00:00"
-    end
-
-    local totalSeconds = math_floor(seconds + 0.5)
-    local hours = math_floor(totalSeconds / 3600)
-    local minutes = math_floor((totalSeconds % 3600) / 60)
-    local remainingSeconds = totalSeconds % 60
-    return string_format("%d:%02d:%02d", hours, minutes, remainingSeconds)
 end
 
 -- Process and display instance completion statistics
@@ -1151,8 +1011,6 @@ local function ProcessInstanceCompletion(saveRun, sendPartySummary)
         end
     end
 
-    local runsTillNextLevelText = "n/a"
-
     if not isMaxLevel and instanceName == "Unknown Zone" then
         local xpToLevel = GetXPToNextLevel()
         local runsNeededText = nil
@@ -1161,8 +1019,7 @@ local function ProcessInstanceCompletion(saveRun, sendPartySummary)
         end
 
         if runsNeededText then
-            runsTillNextLevelText = runsNeededText
-            print(common.Message("WIT", "Runs until next level", runsTillNextLevelText, true))
+            print(common.Message("WIT", "Runs until next level", runsNeededText, true))
         elseif not xpToLevel then
             print(common.Message("WIT", "Runs until next level", "n/a (level data updating)", true))
         else
@@ -1177,8 +1034,7 @@ local function ProcessInstanceCompletion(saveRun, sendPartySummary)
 
         print(common.Message("WIT", "XP until next level", xpToLevel and format.Number(xpToLevel) or "n/a (level data updating)", true))
         if runsNeededText and stats.averageXP and stats.averageXP > 0 then
-            runsTillNextLevelText = runsNeededText
-            print(common.Message("WIT", "Runs until next level", "~" .. runsTillNextLevelText, true))
+            print(common.Message("WIT", "Runs until next level", "~" .. runsNeededText, true))
         elseif not xpToLevel then
             print(common.Message("WIT", "Runs until next level", "n/a (level data updating)", true))
         else
@@ -1229,7 +1085,7 @@ end
 -- Delay automatic starts briefly so in-progress system messages can arrive first
 local function ScheduleAutoStart(resolvedInstanceName)
     if pendingStartInstanceName and
-        AreInstanceNamesEquivalent(pendingStartInstanceName, resolvedInstanceName) then
+        instanceNames.AreEquivalent(pendingStartInstanceName, resolvedInstanceName) then
         return
     end
 
@@ -1259,7 +1115,7 @@ local function RefreshInstanceTrackingContext(eventSource)
 
     if state == STATE_IGNORED_IN_PROGRESS then
         if isPartyInstance then
-            if ignoredInstanceName == "" or AreInstanceNamesEquivalent(ignoredInstanceName, resolvedInstanceName) then
+            if ignoredInstanceName == "" or instanceNames.AreEquivalent(ignoredInstanceName, resolvedInstanceName) then
                 ignoredInstanceName = ignoredInstanceName ~= "" and ignoredInstanceName or resolvedInstanceName
                 return
             end
@@ -1292,13 +1148,13 @@ local function RefreshInstanceTrackingContext(eventSource)
         return
     end
 
-    if pendingInProgressName then
+    if IsPendingInProgress() then
         MarkIgnoredInProgress(resolvedInstanceName)
         return
     end
 
     if HasTrackedRun() then
-        if AreInstanceNamesEquivalent(instanceName, resolvedInstanceName) then
+        if instanceNames.AreEquivalent(instanceName, resolvedInstanceName) then
             isInsideTrackedInstance = true
             if isCorpseRunning then
                 DebugMessage("corpse-run", "resumed same instance")
@@ -1326,18 +1182,21 @@ local function CaptureLFGProposalProgress()
         return
     end
 
-    local success, proposalExists, proposalType, proposalId, proposedName, texture, role, hasResponded,
-        totalEncounters, completedEncounters =
+    local success, proposalExists, _, proposalId, proposedName, _, _, _, totalEncounters, completedEncounters =
         pcall(GetLFGProposal)
     if not success or not proposalExists then
         return
     end
+
+    -- Every proposal replaces the one before it
+    ClearPendingInProgress()
 
     local proposalInstanceName = ResolveLFGProposalInstanceName(proposalId, proposedName)
     SetRecentLFGInstanceName(proposalInstanceName)
 
     if type(completedEncounters) == "number" and completedEncounters > 0 then
         pendingInProgressName = proposalInstanceName
+        pendingInProgressAt = GetTime()
         DebugMessage("proposal-in-progress", string_format("%d/%s", completedEncounters, tostring(totalEncounters)))
 
         local resolvedInstanceName, isPartyInstance = ResolveCurrentPartyInstanceName()
@@ -1432,21 +1291,20 @@ local function HandleCombatLogEvent(...)
         return
     end
 
-    local _, subevent, _, _, _, dstGUID, dstName = ...
+    local _, subevent, _, _, _, dstGUID, dstName, dstFlags = ...
     if subevent ~= "UNIT_DIED" and subevent ~= "UNIT_DESTROYED" and subevent ~= "PARTY_KILL" then
         return
     end
 
     local eventTime = GetTime()
     local eventTimestamp = time()
-    pendingKillCount = pendingKillCount + 1
-    lastKillEventAt = eventTime
+    RecordMobKill(dstGUID, dstFlags, eventTime)
 
     local npcId = utils.GetNPCId(dstGUID)
     local matchedBossInstance = npcId and DUNGEON_FINAL_BOSSES[npcId] or nil
     local isKnownBoss = npcId and DUNGEON_DEBUG_BOSSES[npcId] or false
     local isMappedFinalBoss = matchedBossInstance ~= nil
-    local isFinalBossMatch = isMappedFinalBoss and AreInstanceNamesEquivalent(matchedBossInstance, instanceName)
+    local isFinalBossMatch = isMappedFinalBoss and instanceNames.AreEquivalent(matchedBossInstance, instanceName)
 
     AppendDebugDeathLog(eventTimestamp, subevent, dstGUID, dstName, npcId, matchedBossInstance, isKnownBoss, isFinalBossMatch)
 
@@ -1464,8 +1322,8 @@ local function HandleCombatLogEvent(...)
         DebugMessage("final-boss-name-mismatch", "mapped to different instance")
         DebugMessage("mismatch-trackedInstance", instanceName ~= "" and instanceName or "nil")
         DebugMessage("mismatch-mappedInstance", matchedBossInstance)
-        DebugMessage("mismatch-trackedNormalized", NormalizeInstanceName(instanceName) or "nil")
-        DebugMessage("mismatch-mappedNormalized", NormalizeInstanceName(matchedBossInstance) or "nil")
+        DebugMessage("mismatch-trackedNormalized", instanceNames.Normalize(instanceName) or "nil")
+        DebugMessage("mismatch-mappedNormalized", instanceNames.Normalize(matchedBossInstance) or "nil")
     end
 
     if isFinalBossMatch then
@@ -1502,15 +1360,15 @@ local function HandleLFGCompletionReward()
 
     local resolvedInstanceName, isPartyInstance, hasValidStatus = ResolveCurrentPartyInstanceName()
     if hasValidStatus then
-        if not isPartyInstance or not AreInstanceNamesEquivalent(instanceName, resolvedInstanceName) then
+        if not isPartyInstance or not instanceNames.AreEquivalent(instanceName, resolvedInstanceName) then
             DebugMessage("lfg-completion", "skipped (tracked instance mismatch)")
             return
         end
         completionInstanceName = resolvedInstanceName
     end
 
-    if rewardInstanceName and AreInstanceNamesEquivalent(rewardInstanceName, completionInstanceName) then
-        completionInstanceName = GetCanonicalInstanceName(rewardInstanceName)
+    if rewardInstanceName and instanceNames.AreEquivalent(rewardInstanceName, completionInstanceName) then
+        completionInstanceName = instanceNames.GetCanonical(rewardInstanceName)
     elseif rewardInstanceName then
         DebugMessage("lfg-completion-reward-name", rewardInstanceName)
     end
@@ -1554,20 +1412,7 @@ end
 
 -- Install callbacks owned by the bootstrap/UI module
 function runTracker.SetCallbacks(nextCallbacks)
-    callbacks = nextCallbacks or {}
-end
-
--- Return current settings for UI checkboxes
-function runTracker.GetSettingsState()
-    return {
-        instanceTrackingEnabled = instanceTrackingEnabled,
-        partyMessageEnabled = partyMessageEnabled,
-        debugMode = debugMode,
-        debugLoggingEnabled = debugLoggingEnabled,
-        statsCharacterFilterMode = utils.GetStatsCharacterFilterMode(),
-        statsLevelRange = utils.GetStatsLevelRange(),
-        statsTableScale = utils.GetStatsTableScale()
-    }
+    callbacks = nextCallbacks
 end
 
 -- Return current run state for Interface Options controls
@@ -1585,7 +1430,6 @@ end
 function runTracker.SetInstanceTrackingEnabled(enabled)
     instanceTrackingEnabled = enabled and true or false
     utils.SetInstanceTrackingEnabled(instanceTrackingEnabled)
-    RefreshConfigCheckboxes()
 
     if not instanceTrackingEnabled then
         if HasTrackedRun() then
@@ -1606,148 +1450,36 @@ end
 function runTracker.SetPartyMessageEnabled(enabled)
     partyMessageEnabled = enabled and true or false
     utils.SetPartyMessageEnabled(partyMessageEnabled)
-    RefreshConfigCheckboxes()
-end
-
--- Return whether party completion messages are enabled
-function runTracker.IsPartyMessageEnabled()
-    return partyMessageEnabled
 end
 
 -- Set the default table character scope
 function runTracker.SetStatsCharacterFilterMode(mode)
     utils.SetStatsCharacterFilterMode(mode)
     RefreshStatsTableIfOpen()
-    RefreshConfigCheckboxes()
 end
 
 -- Set the table level-range filter
 function runTracker.SetStatsLevelRange(levelRange)
     utils.SetStatsLevelRange(levelRange)
     RefreshStatsTableIfOpen()
-    RefreshConfigCheckboxes()
 end
 
 -- Set the run statistics table scale percentage
 function runTracker.SetStatsTableScale(scalePercent)
     utils.SetStatsTableScale(scalePercent)
     RefreshStatsTableIfOpen()
-    RefreshConfigCheckboxes()
 end
 
 -- Toggle boss/combat debug printing
 function runTracker.SetDebugPrintingEnabled(enabled)
     debugMode = enabled and true or false
     utils.SetDebugPrintingEnabled(debugMode)
-    RefreshConfigCheckboxes()
-end
-
--- Return whether boss/combat debug printing is enabled
-function runTracker.IsDebugPrintingEnabled()
-    return debugMode
 end
 
 -- Toggle persisted death-log capture
 function runTracker.SetDebugLoggingEnabled(enabled)
     debugLoggingEnabled = enabled and true or false
     utils.SetDebugLoggingEnabled(debugLoggingEnabled)
-    RefreshConfigCheckboxes()
-end
-
--- Return whether debug death logging is enabled
-function runTracker.IsDebugLoggingEnabled()
-    return debugLoggingEnabled
-end
-
--- Return current debug death log count
-function runTracker.GetDebugDeathLogCount()
-    return GetDebugDeathLogCount()
-end
-
--- Clear persisted debug death logs
-function runTracker.ClearDebugDeathLog()
-    utils.ClearDebugDeathLog()
-end
-
--- Print current live tracking state to simplify dungeon testing
-function runTracker.PrintDebugState()
-    UpdateTrackedXP()
-    local elapsed = HasTrackedRun() and GetElapsedSeconds() or 0
-
-    print(common.Message("WIT", "Debug state - state", state, true))
-    print(common.Message("WIT", "Debug state - instanceName", instanceName ~= "" and instanceName or "nil", true))
-    print(common.Message("WIT", "Debug state - elapsed", FormatTableTime(elapsed), true))
-    print(common.Message("WIT", "Debug state - mobsKilled", tostring(mobsKilled), true))
-    print(common.Message("WIT", "Debug state - pendingKills", tostring(pendingKillCount), true))
-    print(common.Message("WIT", "Debug state - xpGained", tostring(xpGained), true))
-    print(common.Message("WIT", "Debug state - corpseRun", tostring(isCorpseRunning), true))
-    print(common.Message("WIT", "Debug state - insideInstance", tostring(isInsideTrackedInstance), true))
-    print(common.Message("WIT", "Debug state - mode", debugMode and "on" or "off", true))
-    print(common.Message("WIT", "Debug state - deathLogCapture", debugLoggingEnabled and "on" or "off", true))
-    print(common.Message("WIT", "Debug state - deathLogEntries", tostring(GetDebugDeathLogCount()), true))
-end
-
--- Print target GUID parsing details to verify NPC ID extraction
-function runTracker.PrintDebugTarget()
-    local targetGuid = UnitGUID("target")
-    if not targetGuid then
-        print(common.ErrorMessage("WIT", "retrieve target GUID (no target selected)"))
-        return
-    end
-
-    local targetName = UnitName("target") or "Unknown"
-    local npcId = utils.GetNPCId(targetGuid)
-    local mappedInstance = npcId and DUNGEON_FINAL_BOSSES[npcId] or nil
-    local isKnownBoss = npcId and DUNGEON_DEBUG_BOSSES[npcId] or false
-
-    print(common.Message("WIT", "Debug target", targetName, true))
-    print(common.Message("WIT", "Target GUID", targetGuid, true))
-    print(common.Message("WIT", "Parsed NPC ID", npcId and tostring(npcId) or "nil", true))
-    print(common.Message("WIT", "Known debug boss", isKnownBoss and "yes" or "no", true))
-    print(common.Message("WIT", "Mapped instance", mappedInstance or "not found", true))
-end
-
--- Save a synthetic run to avoid long dungeon test loops
-function runTracker.SaveDebugSimulatedRun(instanceNameArg, durationArg, xpArg)
-    if durationArg <= 0 then
-        print(common.ErrorMessage("WIT", "execute command. Invalid duration for 'debug simulate' (expected > 0)"))
-        return
-    end
-
-    local character = UnitName("player")
-    if not character or character == "" then
-        print(common.ErrorMessage("WIT", "retrieve current character name"))
-        return
-    end
-
-    if xpArg < 0 then
-        xpArg = 0
-    end
-
-    local currentLevel = safe.UnitLevel("player")
-    local simulatedXP = math_floor(xpArg)
-
-    local instanceData = {
-        name = instanceNameArg,
-        duration = math_floor(durationArg),
-        xpGained = simulatedXP,
-        timestamp = time(),
-        character = character,
-        level = currentLevel,
-        xpEligible = IsCurrentRunXPEligible(currentLevel, simulatedXP)
-    }
-
-    local saved = utils.SaveInstanceRun(instanceData)
-    if not saved then
-        print(common.ErrorMessage("WIT", "save simulated run data"))
-        return
-    end
-
-    print(common.Message("WIT", "Debug simulate saved", instanceNameArg, true))
-    print(common.Message("WIT", "Simulated duration", FormatTableTime(durationArg), true))
-    print(common.Message("WIT", "Simulated XP", FormatNumberWithCommas(xpArg), true))
-
-    RefreshStatsTableIfOpen()
 end
 
 -- Print user-facing status for active or paused runs
@@ -1763,38 +1495,15 @@ function runTracker.PrintStatus()
         COLOR.YELLOW,
         COLOR.ORANGE, displayState, COLOR.YELLOW,
         COLOR.ORANGE, instanceName, COLOR.YELLOW,
-        COLOR.ORANGE, FormatTableTime(GetElapsedSeconds()), COLOR.YELLOW))
+        COLOR.ORANGE, format.TableTime(GetElapsedSeconds()), COLOR.YELLOW))
 end
 
--- Update saved character level from live player data, optionally with chat feedback
-local function UpdateCurrentCharacterLevel(showMessages)
+-- Update the saved level of the current character
+local function UpdateCurrentCharacterLevel()
     local character = UnitName("player")
-    if not character or character == "" then
-        if showMessages then
-            print(common.ErrorMessage("WIT", "retrieve current character name"))
-        end
-        return
-    end
-
-    local currentLevel = safe.UnitLevel("player")
-    local updatedRows = utils.UpdateCharacterLevel(character, currentLevel)
-    if updatedRows > 0 then
-        if showMessages then
-            print(common.Message("WIT", "Updated character level", string_format("%s (%d)", character, currentLevel), true))
-            print(common.Message("WIT", "Updated rows", tostring(updatedRows), true))
-        end
+    if character and utils.UpdateCharacterLevel(character, safe.UnitLevel("player")) > 0 then
         RefreshStatsTableIfOpen()
-        return
     end
-
-    if showMessages then
-        print(common.Message("WIT", "No saved rows found for", character, true))
-    end
-end
-
--- Update saved table rows for the currently logged-in character
-function runTracker.UpdateCurrentCharacterLevel()
-    UpdateCurrentCharacterLevel(true)
 end
 
 -- Start tracking manually from the current party instance
@@ -1904,8 +1613,8 @@ function runTracker.HandleUpdate()
             local resolvedInstanceName, isPartyInstance, hasValidStatus = ResolveCurrentPartyInstanceName()
             if not hasValidStatus then
                 print(common.ErrorMessage("WIT", "check instance status"))
-            elseif isPartyInstance and AreInstanceNamesEquivalent(scheduledInstanceName, resolvedInstanceName) then
-                if pendingInProgressName then
+            elseif isPartyInstance and instanceNames.AreEquivalent(scheduledInstanceName, resolvedInstanceName) then
+                if IsPendingInProgress() then
                     MarkIgnoredInProgress(resolvedInstanceName)
                 else
                     StartInstanceTracking(resolvedInstanceName, "auto", scheduledStartTime)
@@ -1934,7 +1643,7 @@ function runTracker.HandleEvent(event, ...)
         HandleXPUpdate()
     elseif event == "PLAYER_LEVEL_UP" then
         HandleXPUpdate()
-        UpdateCurrentCharacterLevel(false)
+        UpdateCurrentCharacterLevel()
     elseif event == "PLAYER_DEAD" then
         if HasTrackedRun() and instanceTrackingEnabled then
             isCorpseRunning = true
@@ -1951,7 +1660,7 @@ function runTracker.HandleEvent(event, ...)
         end
         RefreshInstanceTrackingContext(event)
         if event == "PLAYER_ENTERING_WORLD" then
-            UpdateCurrentCharacterLevel(false)
+            UpdateCurrentCharacterLevel()
         end
     elseif event == "PLAYER_LOGOUT" then
         PersistActiveRun(true)
@@ -1966,6 +1675,10 @@ function runTracker.HandleEvent(event, ...)
         HandleSystemMessage(...)
     elseif event == "LFG_PROPOSAL_SHOW" or event == "LFG_PROPOSAL_UPDATE" then
         CaptureLFGProposalProgress()
+    elseif event == "LFG_PROPOSAL_FAILED" then
+        -- Somebody declined or did not answer
+        ClearPendingInProgress()
+        ClearRecentLFGInstanceName()
     end
 end
 

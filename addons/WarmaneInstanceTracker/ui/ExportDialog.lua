@@ -1,24 +1,16 @@
-local addonName, addon = ...
-
-local type = type
+local _, addon = ...
 
 addon.ui = addon.ui or {}
 
-local frameNames = (addon.vars and addon.vars.FRAME_NAMES) or {
-    export = "WITExportFrame"
-}
+local frameNames = addon.vars.FRAME_NAMES
 
 -- Create and manage the CSV export dialog
 addon.ui.CreateExportDialog = function(options)
-    options = options or {}
-
     local exportFrame = nil
     local exportEditBox = nil
 
     local function NotifyVisibilityChanged()
-        if type(options.onVisibilityChanged) == "function" then
-            options.onVisibilityChanged()
-        end
+        options.onVisibilityChanged()
     end
 
     local function CreateFrameIfNeeded()

@@ -1,8 +1,14 @@
 ## Interface: 30300
 ## Title: |cFFFF8000Warmane|r Healer Protection
 ## Notes: Warns your group when you have aggro as a healer.
-## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.0
-## SavedVariables: HealerProtectionSettings
+## Author: Matej Kadlec (Jim Morioriarty)
+## Version: 1.1
+## SavedVariables: WarmaneHealerProtectionSettings, HealerProtectionSettings
+## X-License: MIT
+## X-Repository: https://github.com/matejkadlec/warmane-addons
 
+Shared.lua
+HealerGroup.lua
+BossIds.lua
+Aggro.lua
 WarmaneHealerProtection.lua

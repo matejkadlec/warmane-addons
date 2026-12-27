@@ -1,9 +1,10 @@
-local addonName, addon = ...
+local _, addon = ...
 
 addon.vars = addon.vars or {}
 
 -- Shared constants used across tracker modules
 addon.vars.KILL_XP_MATCH_WINDOW = 3
+addon.vars.AUTO_START_DELAY = 1
 addon.vars.COMPLETION_XP_SETTLE_DELAY = 1
 addon.vars.ACTIVE_RUN_RESTORE_WINDOW = 1800
 addon.vars.TABLE_ROWS_DISPLAYED = 12
@@ -20,6 +21,5 @@ addon.vars.TABLE_COLUMNS = {
 }
 addon.vars.FRAME_NAMES = {
     stats = "WITStatsFrame",
-    config = "WITConfigFrame",
     export = "WITExportFrame"
 }
