@@ -15,7 +15,7 @@ The token can upload to every project of the account. It belongs only into that 
 
 ## A new project
 
-1. Create the project in the authors console: game World of Warcraft, the name of the `.toc` without color codes, license MIT, the AddOn's `README.md` as the description
+1. Create the project in the authors console: game World of Warcraft, the name of the `.toc` without color codes, license All Rights Reserved, the AddOn's `README.md` as the description
 2. Put its Project ID into the `.toc`: `## X-Curse-Project-ID: 123456`
 3. Release its first version as below. CurseForge reviews a new project once it has a file
 

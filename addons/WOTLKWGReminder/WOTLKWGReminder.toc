@@ -4,7 +4,7 @@
 ## Author: Matej Kadlec (Jim Morioriarty)
 ## Version: 1.4
 ## SavedVariables: WOTLKWGReminderSettings
-## X-License: MIT
+## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/wotlk-addons
 
 Shared.lua
