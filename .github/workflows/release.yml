@@ -1,0 +1,76 @@
+name: Release
+
+# Releases one AddOn on GitHub and CurseForge when its tag is pushed (docs/releasing.md).
+# Started by hand it is a dry run: it builds the zip and releases nothing.
+
+on:
+  push:
+    tags: ['*-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '<AddOnFolder>-v<version>, for example WOTLKChatCopy-v1.2 (dry run, nothing is released)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: release-${{ inputs.tag || github.ref_name }}
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the zip
+        run: python3 scripts/release_addon.py build "$TAG"
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.TAG }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      # Before anything becomes public. A dry run checks it too
+      - name: Check the CurseForge project, token and game version
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+        run: python3 scripts/release_addon.py check
+
+      - name: GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="dist/$(python3 -c 'import json; print(json.load(open("dist/release.json"))["zip"])')"
+          title="$(python3 -c 'import json; print(json.load(open("dist/release.json"))["display_name"])')"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Deleting a tag turns its release into a draft: publish it again
+            gh release edit "$TAG" --draft=false --notes-file dist/changelog.md --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" "$zip" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            prerelease=()
+            [[ "$TAG" == *-beta || "$TAG" == *-alpha ]] && prerelease=(--prerelease)
+            gh release create "$TAG" "$zip" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$title" \
+              --notes-file dist/changelog.md "${prerelease[@]}"
+          fi
+
+      - name: Upload to CurseForge
+        if: github.event_name == 'push'
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+        run: python3 scripts/release_addon.py upload

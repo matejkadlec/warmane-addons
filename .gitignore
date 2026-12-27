@@ -3,3 +3,6 @@
 
 .env.sync-addons
 untracked/
+
+dist/
+__pycache__/

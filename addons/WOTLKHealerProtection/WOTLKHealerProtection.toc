@@ -1,0 +1,14 @@
+## Interface: 30300
+## Title: |cFFFF8000WOTLK|r Healer Protection
+## Notes: Warns your group when you have aggro as a healer.
+## Author: Matej Kadlec (Jim Morioriarty)
+## Version: 1.1
+## SavedVariables: WOTLKHealerProtectionSettings
+## X-License: MIT
+## X-Repository: https://github.com/matejkadlec/wotlk-addons
+
+Shared.lua
+HealerGroup.lua
+BossIds.lua
+Aggro.lua
+WOTLKHealerProtection.lua

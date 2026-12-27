@@ -1,0 +1,22 @@
+## Interface: 30300
+## Title: |cFFFF8000WOTLK|r Instance Tracker
+## Notes: Tracks your dungeon runs: times, levels gained and XP, with a table of all characters.
+## Author: Matej Kadlec (Jim Morioriarty)
+## Version: 4.1
+## SavedVariables: WOTLKInstanceTrackerRuns, WOTLKInstanceTrackerSettings, WOTLKInstanceTrackerDebug
+## X-License: MIT
+## X-Repository: https://github.com/matejkadlec/wotlk-addons
+
+Shared.lua
+vars\Constants.lua
+utils\CommonUtils.lua
+utils\AddonFormat.lua
+utils\BossData.lua
+utils\Utils.lua
+ui\ExportDialog.lua
+ui\SpecialFrames.lua
+ui\StatsTable.lua
+ui\InterfaceOptions.lua
+core\InstanceNames.lua
+core\RunTracker.lua
+WOTLKInstanceTracker.lua

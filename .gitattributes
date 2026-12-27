@@ -1,0 +1,4 @@
+# Shell scripts, Git hooks and env files keep LF line endings, also in a clone made with Windows Git
+*.sh text eol=lf
+.githooks/* text eol=lf
+.env* text eol=lf
