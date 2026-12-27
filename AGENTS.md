@@ -1,186 +1,74 @@
-# Warmane Addons
+# Warmane AddOns
 
-## Context
+AddOns for **Wrath of the Lich King 3.3.5a** (Interface 30300), made for the **Warmane** servers. This is the original client of 2010: neither Retail nor Wrath Classic (3.4.x).
 
-- This project contains multiple WoW addons for **Wrath of the Lich King 3.3.5a**
-- Target server: **Warmane**
-- This is a **strict 3.3.5a environment** (NOT retail, NOT classic 3.4.x)
-- First-party AddOns live in `addons/`; third-party backported AddOns live in `backports/`
+| Path | What it holds |
+| ---- | ------------- |
+| `addons/` | First-party AddOns, each standalone and released on its own |
+| `backports/` | Third-party AddOns fixed for 3.3.5a, with their own rules (below) |
+| `shared/` | The originals of the files several first-party AddOns share |
+| `3.3.5-interface-files/` | Blizzard's interface code of the client: the reference for the API. Never change it |
+| `tests/` | Checks that run without the game |
+| `docs/` | API notes and the [release guide](docs/releasing.md) |
 
----
+## Rules that matter most
 
-## Core Rules (VERY IMPORTANT)
+- **API:** use only what exists in 3.3.5a. Search `3.3.5-interface-files/` before you call a function: when Blizzard's own code calls it, it exists and you see its arguments. When it is not there, look into other 3.3.5a AddOns (for example https://github.com/widxwer/Questie) or WotLK-era documentation. Still unsure: say so, never guess. Wowhead shows 3.4.3 and can differ
+- Every global an AddOn reads is listed in `.luacheckrc`. Adding a name there means you have verified it
+- **Patterns:** follow FrameXML and the other AddOns of this repository. Simple code over abstractions
+- **Trust your own code:** check what comes from the game or from saved variables, not whether your own functions exist. `type(x) == "function"` around an API of 3.3.5a is noise
+- **Globals:** an AddOn creates none, except its saved variables, its slash command and named frames. All of them carry the AddOn's name or shortname
+- One line comments that say why, not what
 
-- ALWAYS prefer functions from: `3.3.5-interface-files/`
-- Treat this folder as the **primary source of truth**
-- IMPORTANT: Keep this file and `README.md` updated when AddOns are added, removed, renamed, backported, or when user-facing behavior, slash commands, installation/sync behavior, screenshots, or documentation-relevant details change
+## Every change
 
-## Communication Rules
+1. Run `tests/run.sh`: syntax (Lua 5.1), luacheck, the copies of `shared/`, the Lua tests and the release script. It needs `lua5.1`, `python3` and, for luacheck, `luarocks install luacheck`
+2. A fixed bug gets a test that fails without the fix. `tests/lib/wow.lua` stands in for the client: extend it when a test needs more API
+3. A changed AddOn gets a new `## Version:` in its `.toc` and a section in its `CHANGELOG.md`, written for players (the pre-commit hook checks the version; switch it on with `git config core.hooksPath .githooks`)
+4. Update the AddOn's `README.md` when players notice the change (it is also the description on CurseForge), the root `README.md` and the table below when an AddOn is added, renamed or removed
+5. Sync into the game with `scripts/sync-addons.sh` (needs `.env.sync-addons`, see `.env.sync-addons.example`) and end your answer with what changed and, in bold, whether the player needs `/reload` or a **restart of the game** (a changed `.toc`, a new or removed file). When the sync is not possible, say so
 
-- When making code or file changes, summarize the changes you did at the end of the response
-  - Only mention core/bigger changes (for smaller changes overall, mention the small change)
-  - Do not include a summary when only answering a question and making no changes to any files
-    (but if even one change was done to ANY file, then include it)
-- After changing any AddOn files inside `addons/` or `backports/`, run `scripts/sync-addons.sh` before replying to the user
-  - The script loads developer-specific paths from `.env.sync-addons`
-  - The template file `.env.sync-addons.example` shows the required variables
-  - The script syncs each top-level AddOn folder in `addons/` and `backports/` that contains a `.toc` file, including all nested files and subfolders inside it
-- After syncing changed addon files, tell the user what was updated and whether `/reload` or a full restart is needed
-  - If sync succeeds: "I updated {AddOn Name} for you. Please {run "/reload"}/{restart the game} for these changes to take effect in-game."
-  - If sync fails or is unavailable: explain that the sync did not complete and tell the user to update the AddOn manually
-  - Use **restart the game** when a `.toc` file changed or Lua files were added/removed
-  - Use **run "/reload"** only for changes where a UI reload is enough
-  - Whole message bold
+The tests know the game only as far as `wow.lua` does. Say what still has to be tried in the game.
 
-### Interpretation Rules
+## AddOns
 
-- If a function is present there → it **exists and is valid**
-- If a function is NOT present there → assume:
-  - it does NOT exist in 3.3.5a
-  - OR is implemented differently
+| AddOn | Shortname | Command | What it does |
+| ----- | --------- | ------- | ------------ |
+| WarmaneInstanceTracker | WIT | `/wit` | Tracks dungeon runs, table with statistics and CSV export |
+| WarmaneWGReminder | WWR | `/wwr` | Reminders of the Wintergrasp battle, level 80 only |
+| WarmaneChatCopy | WCC | `/wcc` | Copies chat messages by a click |
+| WarmaneTrackingAid | WTA | `/wta` | Switches the Hunter's tracking to the type of the target |
+| WarmaneHealerMana | WHM | `/whm` | Warns the group when its healer is low on mana |
+| WarmaneHealerProtection | WHP | `/whp` | Warns the group when its healer has aggro |
+| WarmaneNotAway | WNA | `/wna` | Clears the Away status automatically |
 
-- Do NOT use modern (retail / classic 3.4+) API unless explicitly confirmed compatible
-  - You are allowed to break this rule if you run out of all other options
+- **Files:** small AddOns have one main file; logic without game API and larger parts get files of their own (`MessageLinks.lua`, `Aggro.lua`, the folders of WarmaneInstanceTracker)
+- **Shared code:** edit `shared/*.lua`, then run `scripts/copy-shared.sh`; never edit a copy in an AddOn. An AddOn uses a shared file when its `.toc` lists it
+- **Saved variables:** renaming one needs a migration that keeps the player's data (see `LoadSettings` in the healer AddOns)
 
----
+### Chat messages
 
-## Allowed Sources (priority order)
+`shared.CreateChat("WCC")` makes them: orange `[WCC]`, yellow text, orange values; errors are red and start with "Failed to". After loading an AddOn prints `{FullName} loaded`, or nothing when the character cannot use it.
 
-1. `3.3.5-interface-files/` (PRIMARY, most reliable)
-2. Existing 3.3.5a addons (pattern reference)
-3. Trusted WotLK-era documentation
-4. https://www.wowhead.com/wotlk (LOW priority, may differ - 3.4.3)
+### Slash commands
 
----
+`shared.RegisterSlashCommand` makes them: the shortname in lower case with only `on`, `off` and `help`. Everything else belongs into the settings. The bare command shows the help, except `/wit` (the table) and `/wwr` (the next battle). `on` and `off` work without a reload.
 
-## Coding Rules
+### Settings
 
-- Prefer **existing patterns** from FrameXML over inventing new solutions
-- Reuse Blizzard-style structures (frames, events, handlers)
-- Avoid unnecessary abstractions
-- Split large addon main files into folders/modules when adding a substantial subsystem, but avoid tiny one-off files
-- Keep code simple and compatible with Lua used in 3.3.5a
-- Add simple yet descriptive one line comments to the code
+`shared.CreateOptionsPanel` puts one panel per AddOn under `Interface -> AddOns -> Warmane AddOns`, named without "Warmane". A click on the category opens the Instance Tracker.
 
----
+## Backports
 
-## Current AddOn Inventory
+| AddOn | Command | Notes |
+| ----- | ------- | ----- |
+| MBB (MinimapButtonBag) | `/mmbb`, `/minimapbuttonbag` | Collects the minimap buttons, keeps its position per character |
 
-### First-Party AddOns (`addons/`)
+- Fix only what 3.3.5a needs, and bugs. Name, folder, commands, chat style and behavior stay the original's
+- No first-party rule on names, commands, chat or `shared/` applies here, and no first-party AddOn depends on a backport
+- The `.toc` names the original author, `## Author: Original Author (backported by Matej Kadlec)`, and `## X-Repository: https://github.com/matejkadlec/warmane-addons`
+- They are never released on CurseForge from here
 
-| AddOn | Shortname | Slash command | Notes |
-| ----- | --------- | ------------- | ----- |
-| WarmaneInstanceTracker | WIT | `/wit` | Instance run tracking, dungeon name alias normalization, level-normalized stats table, Interface Options config, manual tracking, debug tools |
-| WarmaneWGReminder | WWR | `/wwr` | Wintergrasp timing reminders; level 80 only |
-| WarmaneChatCopy | WCC | `/wcc` | Click chat messages/channel names to copy text |
-| WarmaneTrackingAid | WTA | `/wta` | Hunter tracking switcher; Hunters only |
-| WarmaneHealerMana | WHM | `/whm` | Healer low-mana group warning inside instances or while grouped outside; manual role fallback; delayed first shout after enabling |
-| WarmaneHealerProtection | WHP | `/whp` | Healer aggro group warning inside instances or while grouped outside; manual role fallback; direct-attack aggro fallback; configurable boss/non-boss aggro thresholds |
-| WarmaneNotAway | WNA | `/wna` | Automatically re-enables/uses Blizzard AFK auto-clear |
+## Releases
 
-### Backported AddOns (`backports/`)
-
-| AddOn | Slash command | Notes |
-| ----- | ------------- | ----- |
-| MBB (MinimapButtonBag) | `/mmbb`, `/minimapbuttonbag` | Third-party minimap button bag, backported for Warmane/3.3.5a; persists button position per character |
-
----
-
-## Backported AddOn Rules
-
-- Treat `backports/` as separate from first-party `addons/`
-- Backported AddOns are third-party AddOns being fixed for Warmane/3.3.5a compatibility
-- Keep fixes conservative and focused on compatibility, bug fixes, and robustness
-- Preserve the original AddOn name, folder name, slash commands, chat style, and user-facing behavior unless a bug requires changing them
-- Do not apply first-party Warmane AddOn naming, shortname, slash command, or chat formatting rules to `backports/` unless the backported AddOn already follows them
-- Do not move backported AddOns into `addons/` or make first-party AddOns depend on them
-- When adding or updating a backported AddOn `.toc`, keep original attribution and mark the backport:
-  - `## Author: Original Author (backported by Matej Kadlec)`
-  - `## X-Repository: https://github.com/matejkadlec/warmane-addons`
-- Document each maintained backported AddOn in the README under `Backported AddOns`
-
----
-
-## WoW Chat Message Rules
-
-- These rules apply to first-party Warmane AddOns in `addons/`
-- Backported AddOns in `backports/` keep their original chat/message style unless intentionally fixed
-- All addon chat messages use a `[SHORTNAME]` prefix
-- Prefix `[SHORTNAME]` is **all orange** (`|cFFFF8000`)
-  - Format: `|cFFFF8000[PREFIX]`
-- Regular message text: **yellow** (`|cFFFFFF00`)
-- Important values (instance names, creature types, numbers): **orange** (`|cFFFF8000`)
-- Error text: **red** (`|cFFFF0000`) with same orange prefix
-- Loading messages use: `FormatMessage("PREFIX", "AddonFullName loaded")`
-
----
-
-## Interface Options Rules
-
-- First-party AddOns with settings register under `Interface -> AddOns -> Warmane AddOns`
-- Use one child panel per AddOn with the short display name, for example `Instance Tracker`, `Chat Copy`, or `Healer Mana`
-- Clicking the shared `Warmane AddOns` parent should open the default child panel, currently `Instance Tracker`
-
----
-
-## Slash Command Rules
-
-- These rules apply to first-party Warmane AddOns in `addons/` that expose slash commands
-- Backported AddOns in `backports/` keep their original slash commands and parser behavior unless the user asks to normalize them
-- Register using Blizzard pattern: `SLASH_NAME1 = "/cmd"` + `SlashCmdList["NAME"]`
-- Command name is the AddOn shortname in lowercase (e.g. `/wwr`, `/wit`, `/whm`)
-- Typing `/cmd` with no arguments shows help (list of available subcommands)
-  - Exception: `/wit` with no arguments opens or closes the stats table; `/wit help` shows help
-  - Exception: `/wwr` with no arguments prints when the next Wintergrasp battle starts
-- `help` subcommand also shows the same help output
-- All first-party slash commands include `on` and `off` subcommands that enable/disable the AddOn without requiring a UI reload
-- First-party slash commands should stay intentionally small: bare `/cmd`, `/cmd on`, `/cmd off`, and `/cmd help`
-- Detailed settings belong in Interface Options, not slash subcommands
-- In help output, `on` and `off` are listed immediately after the bare `/cmd` entry
-- Help format: one line per subcommand, indented with two spaces:
-  - `  |cFFFF8000/cmd subcommand |cFFFFFF00- Description of the subcommand|r`
-- Unknown subcommand → error: `"find subcommand 'X'. Use /cmd help to see available commands"`
-- Wrong argument count → error: `"execute command. Wrong number of arguments for 'X' (expected N)"`
-- Error messages use `FormatErrorMessage` (orange prefix, red body)
-- Input is trimmed and lowercased before command lookup; preserve raw argument text where case or spacing matters, such as quoted instance names
-- Define subcommands in a `SUBCOMMANDS` table with `handler` and `args` fields
-- Current first-party slash commands:
-  - `/wit`: bare command opens/closes stats table; `on`, `off`, `help`
-  - `/wwr`: bare command prints when the next Wintergrasp battle starts; `on`, `off`, `help`
-  - `/wcc`: bare command behaves like `help`; `on`, `off`, `help`
-  - `/wta`: bare command behaves like `help`; `on`, `off`, `help`
-  - `/whm`: bare command behaves like `help`; `on`, `off`, `help`
-  - `/whp`: bare command behaves like `help`; `on`, `off`, `help`
-  - `/wna`: bare command behaves like `help`; `on`, `off`, `help`
-
----
-
-## API Safety Rules
-
-- NEVER hallucinate API functions
-- NEVER assume retail API exists
-- If unsure:
-  - search in `3.3.5-interface-files/`
-  - search in https://github.com/widxwer/Questie
-  - if not found → say it's unsupported
-
----
-
-## Development Workflow
-
-When implementing features:
-
-1. Search for similar implementation in `3.3.5-interface-files/`
-2. Reuse structure/pattern
-3. Adapt minimally
-4. Keep compatibility over elegance
-5. Update `AGENTS.md` and `README.md` in the same change when the work changes AddOn inventory, commands, setup/sync behavior, or documented user-facing behavior
-
----
-
-## External Sources
-
-- https://github.com/widxwer/Questie
-- https://www.wowhead.com/wotlk
-- https://wowpedia.fandom.com/wiki/
-- https://us.forums.blizzard.com/en/wow/
+A pushed tag `<AddOnFolder>-v<version>` goes to every player ([docs/releasing.md](docs/releasing.md)). Never push one, or start anything that uploads, without the maintainer asking for that release.

@@ -9,255 +9,80 @@ Collection of custom World of Warcraft AddOns specifically developed for Warmane
 
 A big thanks goes to the owner of [`3.3.5-interface-files`](https://github.com/wowgaming/3.3.5-interface-files) GitHub repository, which I'm using a lot during the development.
 
-First-party AddOns expose in-game settings under `Interface -> AddOns -> Warmane AddOns`.
+## 📦 AddOns
 
-## 📋 Table of Contents
+| AddOn | Command | What it does |
+| ----- | ------- | ------------ |
+| [Instance Tracker](addons/WarmaneInstanceTracker/README.md) | `/wit` | Tracks your dungeon runs and shows which dungeon levels you fastest |
+| [WG Reminder](addons/WarmaneWGReminder/README.md) | `/wwr` | Reminds you of the next battle for Wintergrasp (level 80) |
+| [Chat Copy](addons/WarmaneChatCopy/README.md) | `/wcc` | Copies any chat message with one click |
+| [Tracking Aid](addons/WarmaneTrackingAid/README.md) | `/wta` | Switches the tracking of your Hunter to the type of your target |
+| [Healer Mana](addons/WarmaneHealerMana/README.md) | `/whm` | Tells your group when you, the healer, run out of mana |
+| [Healer Protection](addons/WarmaneHealerProtection/README.md) | `/whp` | Tells your group when enemies attack you, the healer |
+| [Not Away](addons/WarmaneNotAway/README.md) | `/wna` | Clears your `<Away>` status as soon as you are active again |
 
-- [Available AddOns](#-available-addons)
-  - [WarmaneInstanceTracker](#warmaneinstancetracker)
-  - [WarmaneWGReminder](#warmanewgreminder)
-  - [WarmaneChatCopy](#warmanechatcopy)
-  - [WarmaneTrackingAid](#warmanetrackingaid)
-  - [WarmaneHealerMana](#warmanehealermana)
-  - [WarmaneHealerProtection](#warmanehealerprotection)
-  - [WarmaneNotAway](#warmanenotaway)
-- [Backported AddOns](#-backported-addons)
-  - [MBB](#mbb-minimapbuttonbag)
-- [Screenshots](#-screenshots)
-  - [WarmaneInstanceTracker](#warmaneinstancetracker-1)
-  - [WarmaneWGReminder](#warmanewgreminder-1)
-  - [WarmaneChatCopy](#warmanechatcopy-1)
-  - [WarmaneTrackingAid](#warmanetrackingaid-1)
-  - [WarmaneNotAway](#warmanenotaway-1)
-- [Installation](#️-installation)
-- [Feedback](#-feedback)
-- [Contributing](#-contributing)
-  - [Development Sync](#️-development-sync)
+Every AddOn is standalone: install only the ones you want. `/command on`, `off` and `help` work in all of them, the settings are under `Interface -> AddOns -> Warmane AddOns`.
 
-## 📦 Available AddOns
+### 🧩 Backported AddOns
 
-### WarmaneInstanceTracker
+Third-party AddOns fixed for the 3.3.5a client. They belong to their authors.
 
-📋 Tracks completed dungeon runs and stores both run history and aggregated per-character/per-instance stats.
-
-- Main table UI (`/wit`) now shows:
-  - `Character`
-  - `Instance`
-  - `Total Runs`
-  - `Average Time`
-  - `Fastest Time`
-  - `Levels Per Minute`
-  - `Levels Per Run`
-- Character rows include the latest known level in the table, for example `Baladie (42)`
-  - WIT updates the saved character level when you level up and when you enter the world on that character
-- Instance names in the table include level ranges where available, for example `Wailing Caverns (15 - 25)`
-- WIT normalizes known alternate dungeon names reported by the client/Warmane, including hub-and-wing names such as `Auchindoun: Sethekk Halls`.
-- Completion detection handles known multi-step finales, including revived bosses, paired final bosses, and RDF completion rewards for scripted non-kill endings.
-- Max-level and other no-XP runs are handled safely:
-  - Such runs still increase run counts and time statistics
-  - Level-based columns show `-` when no precise level-progress data exists for that character+instance row
-  - Level averages are calculated only from XP-bearing runs, so level 80 clears do not drag leveling stats down to zero
-- Table quality-of-life features:
-  - Live text search filters rows as you type
-  - Character dropdown filter supports `All` plus multi-select toggles with instant checkmark updates
-  - Clicking a column header sorts ascending/descending by that column
-  - Column widths are configurable in `addons/WarmaneInstanceTracker/vars/Constants.lua`
-- Table actions:
-  - `Settings` opens `Interface -> AddOns -> Warmane AddOns -> Instance Tracker`
-  - `Export` opens an in-game CSV export dialog with copyable text
-  - Export is intentionally in-client only: WoW 3.3.5a addons cannot write files to arbitrary paths like `C:\wit-export`
-- Slash commands:
-  - `/wit` opens or closes the stats table
-  - `/wit on` and `/wit off` enable/disable instance tracking without reloading the UI
-  - `/wit help` shows help
-- Interface Options panel (`Interface -> AddOns -> Warmane AddOns -> Instance Tracker`) includes:
-  - Run statistics buttons: open table, export CSV
-  - Current run controls: status, start/end, pause/continue, reset, and live elapsed time
-  - User settings: instance tracker, party completion message
-  - Table settings: character scope, level-range filter, table size
-  - Developer settings: debug printing, debug logging
-- On completion, can post one summary line to party chat:
-  - `[WIT] <instance> completed in <time>. Levels per minute: <value>. Levels per run: <value>.`
-- SavedVariables are split for clarity:
-  - `InstancesData` (runs + aggregated stats)
-  - `SettingsData` (user/developer toggles)
-  - `DebugData` (debug death log)
-  - New runs save per-run `levelsGained` plus a `levels` table of level-to-next-level XP values, for example `[30] = 38880`
-  - Aggregated stats use a dedicated schema migration path so historical runs can be rebuilt after stat structure updates
-
-### WarmaneWGReminder
-
-⏰ Reminds you about upcoming Wintergrasp battle.
-
-- Uses the in-game `GetWintergraspWaitTime()` API for accurate battle timing
-- Shows notifications at 30, 15, and 5 minutes before battle
-- Also shows notification right after the battle begins and ends
-- Slash command `/wwr` checks time until next battle
-- Slash commands `/wwr on` and `/wwr off` enable/disable automatic reminders without reloading the UI
-- Interface Options panel: `Warmane AddOns -> WG Reminder`
-- Type `/wwr help` for a list of available commands
-
-> ℹ️ This AddOn is only activates if logged in as a level 80.
-
-### WarmaneChatCopy
-
-📄 Makes chat messages copyable on mouse click.
-
-- Click on a channel name to copy the message into a new window
-  - For messages without a channel, click into the message directly instead
-- You can copy messages from the copy window with `CTRL-C`
-- Works with all message types (channels, system, say, ...)
-- Does not intervene with item or quest links, usernames, etc.
-- Copying more messages makes them appear under eachother in the click order
-- Clear button to reset the copy window content
-- Slash commands `/wcc on` and `/wcc off` enable/disable copying persistently without reloading the UI
-- Slash command `/wcc` shows help
-- Interface Options panel: `Warmane AddOns -> Chat Copy`
-- Type `/wcc help` for a list of available commands
-
-### WarmaneTrackingAid
-
-🎯 Automatically switches Hunter tracking based on target type.
-
-- Smart tracking switching for Hunters
-- Triggers only for neutral/hostile targets
-- GCD-aware to prevent false switching
-- Implemented to work with manual tracking switching as well
-- Slash commands `/wta on` and `/wta off` enable/disable tracking switching without reloading the UI
-- Interface Options panel: `Warmane AddOns -> Tracking Aid`
-- Type `/wta help` for a list of available commands
-
-> ℹ️ This AddOn only activates if logged in as a Hunter.
-
-### WarmaneHealerMana
-
-💬 Warns your group when you are low on mana as the assigned healer.
-
-- Active inside party/raid instances and while grouped outside instances; both location toggles are enabled by default
-- Selected group sizes still control auto-activation; 5, 10, and 25-player groups are enabled by default
-- Uses Blizzard's assigned healer role when available, with a healer talent/class fallback for manual portal groups
-- Sends `Healer Mana: I'm out of mana!` to group chat with a configurable 60-second default cooldown
-- Enabling the AddOn mid-fight starts a full warning delay before the first low-mana shout
-- Slash command `/whm` shows help
-- Slash commands `/whm on` and `/whm off` enable/disable healer mana warnings without reloading the UI
-- Slash command `/whm help` shows help
-- Interface Options panel: `Warmane AddOns -> Healer Mana` with enabled, inside/outside location, delay, mana threshold, and group-size auto-activate controls
-
-### WarmaneHealerProtection
-
-💬 Warns your group when you have aggro as the assigned healer.
-
-- Active inside party/raid instances and while grouped outside instances; both location toggles are enabled by default
-- Selected group sizes still control auto-activation; 5, 10, and 25-player groups are enabled by default
-- Uses Blizzard's assigned healer role when available, with a healer talent/class fallback for manual portal groups
-- Sends `Healer Protection: I have aggro!` to group chat with separate inside-instance and outside-instance cooldowns
-- Defaults to a 60-second inside-instance delay and 30-second outside-instance delay
-- Defaults to 3 non-boss mobs or 1 boss mob inside instances, and 1 non-boss mob or 1 boss mob outside instances
-- Enabling the AddOn mid-fight starts a full warning delay before the first aggro shout
-- Slash command `/whp` shows help
-- Slash commands `/whp on` and `/whp off` enable/disable healer protection warnings without reloading the UI
-- Slash command `/whp help` shows help
-- Interface Options panel: `Warmane AddOns -> Healer Protection` with enabled, inside/outside location, separate inside/outside delay and aggro-count threshold, and group-size auto-activate controls
-- Checks visible hostile targets and recent direct combat-log hits to detect mobs directly attacking you, without treating boss spell casts alone as aggro
-
-### WarmaneNotAway
-
-🟢 Automatically clears your `<Away>` status when you become active.
-
-- This _should be_ WoW's default behvaior, but I've been having problems with it on Warmane
-- Uses Blizzard's built-in `autoClearAFK` option to keep behavior safe and lightweight
-- Re-enables AFK auto-clear when the AddOn loads and when entering the world
-- Slash commands `/wna on` and `/wna off` enable/disable AFK auto-clear without reloading the UI
-- Interface Options panel: `Warmane AddOns -> Not Away`
-- Type `/wna help` for a list of available commands
-- No key listener, no polling loop, and no manual `/afk` simulation
-
-## 🧩 Backported AddOns
-
-### MBB (MinimapButtonBag)
-
-🧳 Backported third-party minimap button bag for Warmane's WotLK 3.3.5a client.
-
-- Lives separately from first-party AddOns in `backports/MBB`
-- Collects minimap buttons into a single pop-out menu
-- Persists the MBB button position per character across `/reload` and addon syncs
-- Keeps the original AddOn identity while applying compatibility and bug fixes for this repository
-- Includes English UI text only
+- **MBB (MinimapButtonBag)** by Tunhadil collects the minimap buttons into one pop-out menu. Fixed for this client: it keeps its position per character
 
 ## 📸 Screenshots
 
-### WarmaneInstanceTracker
+![Instance Tracker](screenshots/instance-tracker-demo.png)
 
-![Instance Tracker Demo](screenshots/instance-tracker-demo.png)
+_Instance Tracker: a table of your dungeon runs to search, filter, sort and export_
 
-_A filterable, sortable in-game table tracking your dungeon runs with leveling context, level/time averages, and copyable CSV export._
+![WG Reminder](screenshots/wg-reminder-demo.png)
 
-### WarmaneWGReminder
+_WG Reminder: never miss a battle for Wintergrasp again_
 
-![WG Reminder Demo](screenshots/wg-reminder-demo.png)
+![Chat Copy](screenshots/chat-copy-demo.png)
 
-_Timely reminder for Wintergrasp battles to ensure you never miss one again._
+_Chat Copy: the window with the copied messages_
 
-### WarmaneChatCopy
+![Tracking Aid](screenshots/tracking-aid-demo.png)
 
-![Chat Copy Demo](screenshots/chat-copy-demo.png)
+_Tracking Aid: reacting to the enemies in PvP_
 
-_Separate window to copy any message from the chat, created by clicking on the channel name or into the message directly._
+![Not Away](screenshots/not-away-demo.png)
 
-### WarmaneTrackingAid
-
-![Tracking Aid Demo](screenshots/tracking-aid-demo.png)
-
-_Reactive tracking system adapting to enemy types in PvP combat._
-
-### WarmaneNotAway
-
-![Not Away Demo](screenshots/not-away-demo.png)
-
-_No more getting stuck with `<Away>` above your name after you are already back in action._
+_Not Away: no more `<Away>` above your name while you play_
 
 ## ⚙️ Installation
 
-1. Download the latest release
-2. Extract the AddOn folders from the `addons/` directory to your `World of Warcraft 3.3.5a/Interface/AddOns` directory
-3. Ensure AddOn names match exactly (case-sensitive)
-4. Restart WoW if it was running
-
-All AddOns are standalone, install only the ones you want to use.
+1. Download the AddOn's zip from the [releases](https://github.com/matejkadlec/warmane-addons/releases), or this repository as a zip
+2. Extract the AddOn folders (from the repository: the folders inside `addons/` and `backports/`) into `World of Warcraft 3.3.5a/Interface/AddOns`
+3. Keep the folder names as they are
+4. Restart the game if it was running
 
 ## 💡 Feedback
-
-This project is being under active develompent as of April 2026.
 
 - If you encounter a bug or have a feature request for existing AddOn, open a GitHub issue
 - If you have an AddOn idea, you can email me on `info@matejkadlec.cz`
   - If I'll find it interesting, there's a good chance I will create it for you for a voluntary donation
   - If I don't find it interesting, I can still do it for a fixed price (I can provide an invoice)
-- Feel free to you use any of my AddOns in your project, in that case a link back to this repository is appreciated
+- Feel free to use any of my AddOns in your project, a link back to this repository is appreciated
 
 ## 🤝 Contributing
 
-- Contributors are welcome, just create a PR and assign it to me for a review
-- Some general rules for all PRs, as we don't want any spaghetti code:
-  - Follow Lua language conventions and WoW AddOn development best practices
-    - If you code in VSCode, I highly recommend [WoW Bundle](https://marketplace.visualstudio.com/items?itemName=Septh.wow-bundle) extension
-  - Use PascalCase for function names and camelCase for variable names
-  - Comment your code
-  - Update this file so the description and screenshot correspond to the latest AddOn version
-- Additional rules for for **completely new** AddOns for this repository:
-  1. Follow the naming format `Warmane[AddOn][Name]` for consistency
-  2. Each AddOn must be fully standalone with no cross-AddOn dependencies
-  3. Required `.toc` file attributes:
-     ```ini
-     ## X-Collaboration: Matej Kadlec (https://github.com/matejkadlec)
-     ## X-Repository: https://github.com/matejkadlec/warmane-addons
-     ```
+Pull requests are welcome.
 
-- Otherwise, there are no rules for branch names etc., just make it that the commit messages make sense
+- Read [AGENTS.md](AGENTS.md) first: it holds the rules for the code, versions and changelogs, for people and AI agents alike
+- `tests/run.sh` must pass (`sudo apt install lua5.1 python3 luarocks`, then `luarocks install luacheck`)
+- PascalCase for functions, camelCase for variables
+- A new AddOn is named `Warmane{Name}`, stands alone and has a `README.md`, a `CHANGELOG.md` and these lines in its `.toc`:
+
+  ```ini
+  ## X-License: MIT
+  ## X-Repository: https://github.com/matejkadlec/warmane-addons
+  ```
 
 ### 🔄️ Development Sync
 
-If you are developing the AddOns, you can sync the whole `addons/` directory into your WoW client with the helper script:
+If you are developing the AddOns, you can sync the `addons/` and `backports/` directories into your WoW client with the helper script:
 
 1. Copy `.env.sync-addons.example` to `.env.sync-addons`
 2. Set `SYNC_ADDONS_DEST_DIR` to the absolute path of your `Interface/AddOns` folder

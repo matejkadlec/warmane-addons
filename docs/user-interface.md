@@ -4,8 +4,8 @@
 - WoW uses `UISpecialFrames` for `Esc` closing.
 - If multiple custom frames are open, close order is affected by `UISpecialFrames` membership.
 - Practical pattern:
-  - Remove both custom frame names from `UISpecialFrames`.
-  - Re-add only the top-priority frame (e.g., config first, main second).
+  - Remove all custom frame names from `UISpecialFrames` with `table.remove`: a name set to `nil` leaves a hole in the list that other AddOns use too.
+  - Re-add only the topmost frame (WIT: the export dialog, then the table).
   - Recompute this on frame `OnShow` and `OnHide`.
 
 ## Button styling in custom frames
@@ -17,5 +17,5 @@
 
 ## Frame modularization approach
 - Keep event/combat logic in main addon file.
-- Move UI builders into `ui/` modules (stats window, config window, special-frame behavior).
+- Move UI builders into `ui/` modules (stats table, export dialog, settings, special-frame behavior).
 - Keep shared constants in `vars/` to avoid repeated hardcoded values.
